@@ -1,5 +1,15 @@
 # Journal des modifications
 
+## [0.2.0] — En préparation
+
+### Ajouté
+
+- Première tranche d’intégration de la Personal API Garmin : test d’authentification local et stockage de la clé dans le coffre-fort du système.
+
+### À venir
+
+- Synchronisation des activités et mesures, persistance normalisée et historique des synchronisations.
+
 ## [0.1.0] — 2026-12-10
 
 ### Ajouté

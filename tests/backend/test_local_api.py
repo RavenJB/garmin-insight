@@ -6,9 +6,31 @@ from backend.garmin_insight.db import Preferences
 from backend.garmin_insight.main import create_app
 
 
+class MemoryCredentialStore:
+    def __init__(self):
+        self.api_key = None
+
+    def is_configured(self):
+        return self.api_key is not None
+
+    def ensure_available(self):
+        return None
+
+    def save_api_key(self, api_key):
+        self.api_key = api_key
+
+    def get_api_key(self):
+        return self.api_key
+
+    def delete_api_key(self):
+        existed = self.api_key is not None
+        self.api_key = None
+        return existed
+
+
 def make_client(tmp_path):
     settings = AppSettings(data_dir=tmp_path)
-    app = create_app(settings, migrate=False)
+    app = create_app(settings, migrate=False, credential_store=MemoryCredentialStore())
     return app, TestClient(app, base_url="http://127.0.0.1:8000")
 
 
@@ -17,7 +39,7 @@ def test_health_and_environment_are_local_only(tmp_path):
     with client:
         assert client.get("/api/v1/health").json() == {
             "status": "ok",
-            "version": "0.1.0",
+            "version": "0.2.0.dev0",
             "local_only": True,
         }
         environment = client.get("/api/v1/environment").json()
@@ -68,6 +90,65 @@ def test_pairing_is_one_use_and_mutations_require_csrf(tmp_path):
         assert client.get("/api/v1/preferences").json()["sports"] == ["course", "vélo"]
 
 
+def test_garmin_key_is_stored_locally_and_never_returned(tmp_path, monkeypatch):
+    from backend.garmin_insight.garmin import GarminService
+
+    monkeypatch.setattr(GarminService, "test_api_key", lambda self, api_key: None)
+    app, client = make_client(tmp_path)
+    with client:
+        code = app.state.pairing._pairing_code
+        pair = client.post(
+            "/api/v1/pair", json={"code": code}, headers={"Origin": "http://127.0.0.1:8000"}
+        )
+        csrf = pair.json()["csrf_token"]
+        api_key = "garmin-private-key-never-returned"
+        response = client.post(
+            "/api/v1/garmin/connect",
+            json={"api_key": api_key},
+            headers={"Origin": "http://127.0.0.1:8000", "X-GI-CSRF": csrf},
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {"connected": True}
+        assert api_key not in response.text
+        assert app.state.garmin_credentials.get_api_key() == api_key
+        assert client.get("/api/v1/garmin/status").json() == {"connected": True}
+        assert "garmin_connected" not in client.get("/api/v1/preferences").json()
+
+        disconnected = client.delete(
+            "/api/v1/garmin/connect",
+            headers={"Origin": "http://127.0.0.1:8000", "X-GI-CSRF": csrf},
+        )
+        assert disconnected.status_code == 200
+        assert disconnected.json() == {"connected": False}
+        assert app.state.garmin_credentials.get_api_key() is None
+
+
+def test_garmin_secret_is_not_reflected_by_validation_or_csrf_errors(tmp_path):
+    app, client = make_client(tmp_path)
+    with client:
+        code = app.state.pairing._pairing_code
+        csrf = client.post(
+            "/api/v1/pair", json={"code": code}, headers={"Origin": "http://127.0.0.1:8000"}
+        ).json()["csrf_token"]
+        secret = "short-secret-sentinel"
+        invalid = client.post(
+            "/api/v1/garmin/connect",
+            json={"api_key": "bad-key"},
+            headers={"Origin": "http://127.0.0.1:8000", "X-GI-CSRF": csrf},
+        )
+        csrf_failure = client.post(
+            "/api/v1/garmin/connect",
+            json={"api_key": secret},
+            headers={"Origin": "http://127.0.0.1:8000"},
+        )
+
+        assert invalid.status_code == 422
+        assert "bad-key" not in invalid.text
+        assert csrf_failure.status_code == 403
+        assert secret not in csrf_failure.text
+
+
 def test_rejects_untrusted_origin_and_host(tmp_path):
     _, client = make_client(tmp_path)
     with client:
@@ -101,9 +182,11 @@ def test_data_deletion_removes_saved_preferences(tmp_path):
             json={"sports": ["course"]},
             headers={"Origin": "http://127.0.0.1:8000", "X-GI-CSRF": csrf},
         )
+        app.state.garmin_credentials.save_api_key("disposable-test-key")
         response = client.delete(
             "/api/v1/data", headers={"Origin": "http://127.0.0.1:8000", "X-GI-CSRF": csrf}
         )
         assert response.status_code == 200
-        assert response.json()["deleted"] == "preferences"
+        assert response.json()["deleted"] == "preferences_and_garmin_credentials"
         assert client.get("/api/v1/preferences").status_code == 401
+        assert app.state.garmin_credentials.get_api_key() is None

@@ -10,13 +10,20 @@ from typing import Annotated
 from alembic import command
 from alembic.config import Config
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy.orm import Session
 
 from .config import AppSettings
 from .db import Preferences, get_preferences, make_engine, make_session_factory
+from .garmin import (
+    CredentialStoreUnavailable,
+    GarminAuthenticationError,
+    GarminCredentialStore,
+    GarminService,
+)
 from .security import SESSION_COOKIE, PairingManager
 
 logger = logging.getLogger("garmin_insight")
@@ -26,6 +33,10 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
 class PairRequest(BaseModel):
     code: str = Field(min_length=30, max_length=128)
+
+
+class GarminConnectInput(BaseModel):
+    api_key: SecretStr = Field(min_length=16, max_length=4096)
 
 
 class PreferencesInput(BaseModel):
@@ -52,12 +63,19 @@ def _authenticated(request: Request) -> tuple[str, str]:
     return session_id, browser_session.csrf_token
 
 
-def create_app(settings: AppSettings | None = None, *, migrate: bool = True) -> FastAPI:
+def create_app(
+    settings: AppSettings | None = None,
+    *,
+    migrate: bool = True,
+    credential_store: GarminCredentialStore | None = None,
+) -> FastAPI:
     settings = settings or AppSettings()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     engine = make_engine(settings.database_url)
     factory = make_session_factory(engine)
     pairing = PairingManager()
+    credential_store = credential_store or GarminCredentialStore()
+    garmin_service = GarminService(credential_store, settings.data_dir)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -81,12 +99,27 @@ def create_app(settings: AppSettings | None = None, *, migrate: bool = True) -> 
         engine.dispose()
 
     app = FastAPI(
-        title="Garmin Insight", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None
+        title="Garmin Insight",
+        version="0.2.0.dev0",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
     )
     app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = factory
     app.state.pairing = pairing
+    app.state.garmin_credentials = credential_store
+    app.state.garmin_service = garmin_service
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error_without_input(request: Request, exc: RequestValidationError):
+        # Pydantic's default error shape can echo invalid input. Never reflect a submitted
+        # Personal API key (or another request value) back through a local HTTP response.
+        errors = [
+            {key: value for key, value in error.items() if key != "input"} for error in exc.errors()
+        ]
+        return JSONResponse(status_code=422, content={"detail": errors})
 
     @app.middleware("http")
     async def local_boundary(request: Request, call_next):
@@ -119,7 +152,7 @@ def create_app(settings: AppSettings | None = None, *, migrate: bool = True) -> 
 
     @app.get("/api/v1/health")
     def health():
-        return {"status": "ok", "version": "0.1.0", "local_only": True}
+        return {"status": "ok", "version": "0.2.0.dev0", "local_only": True}
 
     @app.get("/api/v1/environment")
     def environment(request: Request):
@@ -189,9 +222,47 @@ def create_app(settings: AppSettings | None = None, *, migrate: bool = True) -> 
             "timezone": value.timezone,
             "weekly_goal_km": value.weekly_goal_km,
             "language": value.language,
-            "garmin_connected": False,
             "ai_provider": "none",
         }
+
+    @app.get("/api/v1/garmin/status")
+    def garmin_status(request: Request):
+        _authenticated(request)
+        try:
+            return {"connected": credential_store.is_configured()}
+        except CredentialStoreUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+
+    @app.post("/api/v1/garmin/connect")
+    def connect_garmin(
+        body: GarminConnectInput,
+        request: Request,
+        csrf: Annotated[str | None, Header(alias="X-GI-CSRF")] = None,
+    ):
+        _, expected = _authenticated(request)
+        if not csrf or not secrets.compare_digest(csrf, expected):
+            raise HTTPException(status_code=403, detail="Jeton CSRF invalide")
+        try:
+            garmin_service.connect(body.api_key.get_secret_value())
+        except GarminAuthenticationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        except CredentialStoreUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+        return {"connected": True}
+
+    @app.delete("/api/v1/garmin/connect")
+    def disconnect_garmin(
+        request: Request,
+        csrf: Annotated[str | None, Header(alias="X-GI-CSRF")] = None,
+    ):
+        _, expected = _authenticated(request)
+        if not csrf or not secrets.compare_digest(csrf, expected):
+            raise HTTPException(status_code=403, detail="Jeton CSRF invalide")
+        try:
+            credential_store.delete_api_key()
+        except CredentialStoreUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+        return {"connected": False}
 
     @app.put("/api/v1/preferences")
     def save_preferences(
@@ -229,12 +300,16 @@ def create_app(settings: AppSettings | None = None, *, migrate: bool = True) -> 
         session_id, expected = _authenticated(request)
         if not csrf or not __import__("secrets").compare_digest(csrf, expected):
             raise HTTPException(status_code=403, detail="Jeton CSRF invalide")
+        try:
+            garmin_service.disconnect()
+        except CredentialStoreUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
         request.app.state.pairing.revoke(session_id)
         with factory() as session:
             session.query(Preferences).delete()
             session.commit()
         response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="strict")
-        return {"ok": True, "deleted": "preferences"}
+        return {"ok": True, "deleted": "preferences_and_garmin_credentials"}
 
     frontend_index = Path(__file__).parents[2] / "frontend" / "dist" / "index.html"
 

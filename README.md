@@ -2,7 +2,7 @@
 
 **Your personal performance lab.** — votre laboratoire personnel de performance.
 
-Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle vise à transformer vos données Garmin en tendances et explications faciles à vérifier. Le projet est en développement progressif : **v0.1 fournit le wizard local, les préférences et la démo synthétique. La connexion Garmin n’est pas encore implémentée.**
+Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle vise à transformer vos données Garmin en tendances et explications faciles à vérifier. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La branche `main` commence v0.2 avec un premier parcours d’authentification locale Garmin; la synchronisation des données n’est pas encore disponible.
 
 ## Fonctionnalités de v0.1
 
@@ -13,7 +13,7 @@ Garmin Insight est une application française d’analyse sportive, pensée pour
 - Jumelage local temporaire, validation Host/Origin et protection CSRF.
 - Dashboard de démonstration adaptatif.
 
-Garmin, les analyses personnalisées, les fournisseurs IA, le calendrier, les rapports et les exports avancés sont prévus dans les versions suivantes. Les pages qui les annoncent indiquent leur disponibilité réelle.
+La synchronisation Garmin, les analyses personnalisées, les fournisseurs IA, le calendrier, les rapports et les exports avancés restent à construire. Les pages qui les annoncent indiquent leur disponibilité réelle.
 
 ## Démarrage rapide (Windows)
 

@@ -329,6 +329,7 @@ a { color: inherit; text-decoration-color: #839077; text-underline-offset: 3px; 
 .pair-input { margin-top: 5px; }
 .hint { display: block; margin-top: 7px; color: #aab4a6; font-size: 9px; line-height: 1.5; }
 .form-error { color: #ffc0b3; font-size: 10px; }
+.success-message { color: #c6f15a; font-size: 11px; }
 .api-row { display: flex; align-items: center; gap: 12px; margin: 20px 0 12px; border: 1px solid #34402c; border-radius: 8px; padding: 13px; }
 .api-row > b,.provider-option > i { border: 1px solid #49573a; border-radius: 4px; padding: 4px 6px; color: #d3eaa0; font-family: "IBM Plex Mono",monospace; font-size: 8px; font-weight: 400; }
 .api-row > span { display: grid; gap: 3px; }
@@ -336,6 +337,7 @@ a { color: inherit; text-decoration-color: #839077; text-underline-offset: 3px; 
 .api-row small { color: #aeb8a8; font-size: 9px; }
 .provider-option { display: flex; align-items: center; gap: 9px; margin-top: 8px; border: 1px solid #353d32; border-radius: 7px; padding: 11px; color: #aeb9a7; }
 .provider-option > div { display: grid; flex: 1; gap: 3px; }
+.provider-option > span { display: grid; flex: 1; gap: 4px; }
 .provider-option b { color: #e0e7d8; font-size: 10px; font-weight: 500; }
 .provider-option small { color: #aab4a6; font-size: 9px; }
 .provider-option.current { border-color: #465837; background: #191f16; color: #d0ed96; }

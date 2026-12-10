@@ -62,8 +62,24 @@ export const pairSession = (code: string) => request<{ csrf_token: string }>("/a
   body: JSON.stringify({ code }),
 });
 
-export const getPreferences = () => request<Preferences & { garmin_connected: false; ai_provider: "none" }>("/api/v1/preferences");
+export const getPreferences = () => request<Preferences & { ai_provider: "none" }>("/api/v1/preferences");
 export const getLocalDemo = () => request<DemoData>("/api/v1/demo");
+export const getGarminStatus = () => request<{ connected: boolean }>("/api/v1/garmin/status");
+
+export function connectGarmin(apiKey: string, csrf: string) {
+  return request<{ connected: boolean }>("/api/v1/garmin/connect", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-GI-CSRF": csrf },
+    body: JSON.stringify({ api_key: apiKey }),
+  });
+}
+
+export function disconnectGarmin(csrf: string) {
+  return request<{ connected: boolean }>("/api/v1/garmin/connect", {
+    method: "DELETE",
+    headers: { "X-GI-CSRF": csrf },
+  });
+}
 
 export function savePreferences(preferences: Preferences, csrf: string) {
   return request<{ ok: boolean }>("/api/v1/preferences", {
