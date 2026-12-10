@@ -167,9 +167,10 @@ class GarminService:
             raise
         except Exception as exc:
             status_code = getattr(exc, "status_code", None)
-            if status_code in (401, 403):
+            if status_code in (400, 401, 403):
                 raise GarminAuthenticationError(
-                    "Garmin a refusé la clé. Vérifiez la clé et sa date d’expiration."
+                    "Garmin a refusé la clé. Vérifiez qu’elle est active, copiez-la à nouveau "
+                    "depuis Garmin Connect ou générez-en une nouvelle."
                 ) from None
             if status_code == 429:
                 raise GarminAuthenticationError(
@@ -221,10 +222,10 @@ class GarminService:
                     client = self._client_factory(token.access_token, timeout=30)
                 except Exception as exc:
                     status_code = getattr(exc, "status_code", None)
-                    if status_code in (401, 403):
+                    if status_code in (400, 401, 403):
                         raise GarminAuthenticationError(
                             "Garmin a refusé la clé ou l’accès aux données. "
-                            "Vérifiez la clé dans Garmin Connect."
+                            "Vérifiez la clé dans Garmin Connect ou générez-en une nouvelle."
                         ) from None
                     if status_code == 429:
                         raise GarminAuthenticationError(

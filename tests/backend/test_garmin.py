@@ -204,6 +204,32 @@ def test_authentication_maps_http_error_without_reflecting_response_body(tmp_pat
     assert "sensitive-test-key" not in str(error.value)
 
 
+def test_authentication_maps_garmin_http_400_as_rejected_key(tmp_path):
+    class RejectedAuthenticator:
+        base_url = GARMIN_API_BASE_URL
+
+        def __init__(self, **kwargs):
+            pass
+
+        def obtain_token(self, api_key: str):
+            error = RuntimeError(f"server echoed {api_key}")
+            error.status_code = 400
+            raise error
+
+        def close(self):
+            pass
+
+    service = GarminService(
+        GarminCredentialStore(MemoryBackend()),
+        tmp_path,
+        authenticator_factory=RejectedAuthenticator,
+    )
+
+    with pytest.raises(GarminAuthenticationError, match="Garmin a refusé la clé") as error:
+        service.test_api_key("sensitive-test-key")
+    assert "sensitive-test-key" not in str(error.value)
+
+
 def test_key_validation_rejects_empty_value_before_network(tmp_path):
     service = GarminService(GarminCredentialStore(MemoryBackend()), tmp_path)
 

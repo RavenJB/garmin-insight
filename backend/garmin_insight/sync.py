@@ -424,7 +424,7 @@ def _merge_metric(session, day: date, values: dict[str, Any]) -> None:
 
 def _safe_source_error(exc: Exception) -> str:
     status_code = getattr(exc, "status_code", None)
-    if status_code in (401, 403):
+    if status_code in (400, 401, 403):
         return "Garmin a refusé la synchronisation (authentification ou accès)."
     if status_code == 429:
         return "Garmin limite temporairement les demandes; réessayez plus tard."
