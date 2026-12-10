@@ -1,0 +1,73 @@
+# Garmin Insight
+
+**Your personal performance lab.** — votre laboratoire personnel de performance.
+
+Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle vise à transformer vos données Garmin en tendances et explications faciles à vérifier. Le projet est en développement progressif : **v0.1 fournit le wizard local, les préférences et la démo synthétique. La connexion Garmin n’est pas encore implémentée.**
+
+## Fonctionnalités de v0.1
+
+- Assistant de premier lancement et réglages locaux.
+- Démo synthétique, identifiée comme telle et séparée des données réelles.
+- API FastAPI liée par défaut à `127.0.0.1`.
+- Base SQLite locale avec migrations Alembic.
+- Jumelage local temporaire, validation Host/Origin et protection CSRF.
+- Dashboard de démonstration adaptatif.
+
+Garmin, les analyses personnalisées, les fournisseurs IA, le calendrier, les rapports et les exports avancés sont prévus dans les versions suivantes. Les pages qui les annoncent indiquent leur disponibilité réelle.
+
+## Démarrage rapide (Windows)
+
+Prérequis : Python 3.12+, Node.js 20.19+ ou 22.12+ et npm 10+.
+
+```powershell
+git clone https://github.com/VOTRE_COMPTE/garmin-insight.git
+cd garmin-insight
+./scripts/install.ps1
+./scripts/dev.ps1
+```
+
+Le terminal du backend affiche un code de jumelage à usage unique, valable cinq minutes. Saisissez-le dans l’écran de configuration local. Pour consulter la démonstration sans enregistrer de préférences, choisissez **Explorer la démo**.
+
+Pour une installation de développement manuelle :
+
+```powershell
+py -3.12 -m venv .venv
+./.venv/Scripts/Activate.ps1
+python -m pip install -e ".[dev]"
+cd frontend
+npm ci
+npm run dev -- --host 127.0.0.1
+```
+
+Dans un second terminal à la racine :
+
+```powershell
+./.venv/Scripts/Activate.ps1
+$env:GARMIN_INSIGHT_DEV_ORIGIN = "http://127.0.0.1:5173"
+python -m uvicorn backend.garmin_insight.main:app --host 127.0.0.1 --port 8000
+```
+
+## Données et vie privée
+
+- L’API locale écoute sur l’interface de boucle locale. Ne la publiez pas sur un réseau.
+- La démo utilise un jeu synthétique fixe et ne l’écrit pas dans SQLite.
+- v0.1 ne demande ni ne stocke de clé Garmin ou IA. Le jumelage est un secret local à usage unique; le cookie de session est HTTP-only et expire après 12 heures.
+- Les préférences sont stockées dans `%LOCALAPPDATA%\GarminInsight\garmin-insight.sqlite3` sous Windows, ou dans `$XDG_DATA_HOME/garmin-insight/` sous Linux/macOS.
+- La page GitHub Pages est une vitrine et une démo statique; elle n’accède pas à votre backend local. Les navigateurs récents peuvent soumettre l’accès à `localhost` à une permission réseau locale. Le produit ne contourne pas cette protection; le mode local servi par FastAPI reste le parcours fiable.
+
+Consultez [l’architecture](docs/architecture.md), [la sécurité](docs/securite.md), [l’API Garmin](docs/garmin-api.md), [l’installation](docs/installation.md) et le [journal des versions](CHANGELOG.md).
+
+## Développement
+
+```powershell
+python -m pytest
+ruff check .
+cd frontend
+npm ci
+npm run test
+npm run build
+```
+
+## Licence et marque
+
+Le code est distribué sous licence MIT. Garmin et Garmin Connect sont des marques de Garmin Ltd. Garmin Insight est un projet indépendant et n’est ni affilié à Garmin ni approuvé par Garmin.

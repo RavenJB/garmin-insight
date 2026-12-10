@@ -1,0 +1,257 @@
+from __future__ import annotations
+
+import logging
+import secrets
+import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated
+
+from alembic import command
+from alembic.config import Config
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from .config import AppSettings
+from .db import Preferences, get_preferences, make_engine, make_session_factory
+from .security import SESSION_COOKIE, PairingManager
+
+logger = logging.getLogger("garmin_insight")
+LOCAL_PORT = 8000
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+
+
+class PairRequest(BaseModel):
+    code: str = Field(min_length=30, max_length=128)
+
+
+class PreferencesInput(BaseModel):
+    sports: list[str] = Field(default_factory=list, max_length=8)
+    unit_system: str = Field(default="metric", pattern="^(metric|imperial)$")
+    timezone: str = Field(default="Europe/Paris", min_length=1, max_length=64)
+    weekly_goal_km: float = Field(default=25, ge=0, le=500)
+    language: str = Field(default="fr", pattern="^(fr|en)$")
+
+
+def _session_dependency(request: Request) -> Session:
+    factory = request.app.state.session_factory
+    with factory() as session:
+        yield session
+
+
+def _authenticated(request: Request) -> tuple[str, str]:
+    session_id = request.cookies.get(SESSION_COOKIE)
+    browser_session = request.app.state.pairing.get(session_id)
+    if not browser_session:
+        raise HTTPException(
+            status_code=401, detail="Session locale expirée. Reconnectez l’application."
+        )
+    return session_id, browser_session.csrf_token
+
+
+def create_app(settings: AppSettings | None = None, *, migrate: bool = True) -> FastAPI:
+    settings = settings or AppSettings()
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    engine = make_engine(settings.database_url)
+    factory = make_session_factory(engine)
+    pairing = PairingManager()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        if migrate:
+            config = Config(str(Path(__file__).parents[2] / "alembic.ini"))
+            config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
+            command.upgrade(config, "head")
+        else:
+            from .db import Base
+
+            Base.metadata.create_all(engine)
+        with engine.begin() as connection:
+            connection.exec_driver_sql("PRAGMA journal_mode=WAL")
+            connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+        # This is a one-time local pairing code, never a Garmin or AI secret.
+        print(
+            f"\nGarmin Insight — code de jumelage (valide 5 min) : {pairing._pairing_code}\n",
+            file=sys.stderr,
+        )
+        yield
+        engine.dispose()
+
+    app = FastAPI(
+        title="Garmin Insight", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None
+    )
+    app.state.settings = settings
+    app.state.engine = engine
+    app.state.session_factory = factory
+    app.state.pairing = pairing
+
+    @app.middleware("http")
+    async def local_boundary(request: Request, call_next):
+        host = request.headers.get("host", "").lower()
+        allowed_hosts = {f"127.0.0.1:{LOCAL_PORT}", f"localhost:{LOCAL_PORT}"}
+        if settings.dev_origin:
+            from urllib.parse import urlparse
+
+            dev = urlparse(settings.dev_origin)
+            if dev.netloc:
+                allowed_hosts.add(dev.netloc.lower())
+        if host not in allowed_hosts:
+            return Response(status_code=421, content="Hôte local non autorisé")
+
+        origin = request.headers.get("origin")
+        if origin is not None and origin.rstrip("/") not in settings.allowed_origins:
+            return Response(status_code=403, content="Origine non autorisée")
+        if request.method not in {"GET", "HEAD", "OPTIONS"} and origin is None:
+            return Response(status_code=403, content="Origine requise")
+        return await call_next(request)
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=sorted(settings.allowed_origins),
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "X-GI-CSRF"],
+        max_age=300,
+    )
+
+    @app.get("/api/v1/health")
+    def health():
+        return {"status": "ok", "version": "0.1.0", "local_only": True}
+
+    @app.get("/api/v1/environment")
+    def environment(request: Request):
+        frontend_dist = Path(__file__).parents[2] / "frontend" / "dist" / "index.html"
+        python_version = ".".join(map(str, sys.version_info[:3]))
+        return {
+            "python_version": python_version,
+            "backend": True,
+            "backend_dependencies": True,
+            "database": request.app.state.engine.dialect.name == "sqlite",
+            "frontend": frontend_dist.is_file() or bool(settings.dev_origin),
+            "frontend_mode": "serveur Vite autorisé"
+            if settings.dev_origin
+            else "production"
+            if frontend_dist.is_file()
+            else "dev-server requis",
+        }
+
+    @app.get("/api/v1/setup")
+    def setup_status(session: Session = Depends(_session_dependency)):
+        value = get_preferences(session)
+        return {"complete": value.setup_complete}
+
+    @app.post("/api/v1/pair")
+    def pair(body: PairRequest, response: Response, request: Request):
+        result = request.app.state.pairing.pair(body.code)
+        if result is None:
+            raise HTTPException(status_code=401, detail="Code de jumelage invalide ou expiré")
+        session_id, csrf = result
+        response.set_cookie(
+            SESSION_COOKIE,
+            session_id,
+            httponly=True,
+            secure=False,  # Local HTTP loopback; localhost is a browser secure context.
+            samesite="strict",
+            max_age=12 * 60 * 60,
+            path="/",
+        )
+        return {"csrf_token": csrf}
+
+    @app.get("/api/v1/session")
+    def session_info(request: Request):
+        _, csrf = _authenticated(request)
+        return {"csrf_token": csrf}
+
+    @app.delete("/api/v1/session")
+    def logout(
+        request: Request,
+        response: Response,
+        csrf: Annotated[str | None, Header(alias="X-GI-CSRF")] = None,
+    ):
+        session_id, expected = _authenticated(request)
+        if not csrf or not secrets.compare_digest(csrf, expected):
+            raise HTTPException(status_code=403, detail="Jeton CSRF invalide")
+        request.app.state.pairing.revoke(session_id)
+        response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="strict")
+        return {"ok": True}
+
+    @app.get("/api/v1/preferences")
+    def read_preferences(request: Request, session: Session = Depends(_session_dependency)):
+        _authenticated(request)
+        value = get_preferences(session)
+        return {
+            "setup_complete": value.setup_complete,
+            "sports": value.sports,
+            "unit_system": value.unit_system,
+            "timezone": value.timezone,
+            "weekly_goal_km": value.weekly_goal_km,
+            "language": value.language,
+            "garmin_connected": False,
+            "ai_provider": "none",
+        }
+
+    @app.put("/api/v1/preferences")
+    def save_preferences(
+        body: PreferencesInput,
+        request: Request,
+        session: Session = Depends(_session_dependency),
+        csrf: Annotated[str | None, Header(alias="X-GI-CSRF")] = None,
+    ):
+        _, expected = _authenticated(request)
+        if not csrf or not secrets.compare_digest(csrf, expected):
+            raise HTTPException(status_code=403, detail="Jeton CSRF invalide")
+        value = get_preferences(session)
+        value.sports = body.sports
+        value.unit_system = body.unit_system
+        value.timezone = body.timezone
+        value.weekly_goal_km = body.weekly_goal_km
+        value.language = body.language
+        value.setup_complete = True
+        session.commit()
+        return {"ok": True}
+
+    @app.get("/api/v1/demo")
+    def demo_data():
+        # Synthetic data is served separately and is never persisted with personal records.
+        from .demo import demo_payload
+
+        return demo_payload()
+
+    @app.delete("/api/v1/data")
+    def delete_local_data(
+        request: Request,
+        response: Response,
+        csrf: Annotated[str | None, Header(alias="X-GI-CSRF")] = None,
+    ):
+        session_id, expected = _authenticated(request)
+        if not csrf or not __import__("secrets").compare_digest(csrf, expected):
+            raise HTTPException(status_code=403, detail="Jeton CSRF invalide")
+        request.app.state.pairing.revoke(session_id)
+        with factory() as session:
+            session.query(Preferences).delete()
+            session.commit()
+        response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="strict")
+        return {"ok": True, "deleted": "preferences"}
+
+    frontend_index = Path(__file__).parents[2] / "frontend" / "dist" / "index.html"
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def frontend(path: str):
+        asset = (frontend_index.parent / path).resolve()
+        if (
+            frontend_index.is_file()
+            and frontend_index.parent.resolve() in asset.parents
+            and asset.is_file()
+        ):
+            return FileResponse(asset)
+        if frontend_index.is_file():
+            return FileResponse(frontend_index)
+        raise HTTPException(status_code=404, detail="Interface de développement indisponible")
+
+    return app
+
+
+app = create_app()

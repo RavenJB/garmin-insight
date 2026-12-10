@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T14:58:00+01:00",
+  "title": "Design System: Garmin Insight",
+  "extensions": {
+    "colorMeta": {
+      "primary": { "role": "primary", "displayName": "Vert citron du signal", "canonical": "#c6f15a", "tonalRamp": ["#17200e", "#29311f", "#c6f15a", "#d7f58e"] },
+      "canvas": { "role": "neutral", "displayName": "Anthracite du fond", "canonical": "#101310", "tonalRamp": ["#101310", "#111411", "#151915", "#191e19"] },
+      "muted": { "role": "neutral", "displayName": "Gris des annotations", "canonical": "#9da69a", "tonalRamp": ["#687165", "#9da69a", "#b7c1af", "#edf0e9"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Titre d’observation", "purpose": "Titres de page et niveaux d’orientation." },
+      "numeric": { "displayName": "Chiffres tabulaires", "purpose": "Mesures, unités comparées et données temporelles." }
+    },
+    "shadows": [
+      { "name": "tooltip-soft", "value": "0 8px 22px rgb(0 0 0 / 22%)", "purpose": "Séparer les infobulles du contenu graphique." }
+    ],
+    "motion": [
+      { "name": "settle-in", "value": "520ms cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Entrée douce des contenus; désactivée en faveur de transitions quasi nulles si la réduction du mouvement est demandée." },
+      { "name": "state-transition", "value": "160ms ease", "purpose": "Changement de couleur des éléments de navigation." }
+    ],
+    "breakpoints": [
+      { "name": "tablet", "value": "1100px" },
+      { "name": "mobile", "value": "780px" },
+      { "name": "small-mobile", "value": "380px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Bouton primaire",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Action principale dans l’assistant et les réglages.",
+      "html": "<button class=\"ds-button\">Enregistrer</button>",
+      "css": ".ds-button { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 8px; background: #c6f15a; padding: 0 16px; color: #17200e; font: 600 14px/1.2 'IBM Plex Sans', sans-serif; transition: background-color 160ms ease; } .ds-button:hover { background: #d7f58e; } .ds-button:focus-visible { outline: 2px solid #c6f15a; outline-offset: 3px; } .ds-button:active { background: #b7e647; }"
+    },
+    {
+      "name": "Surface de mesure",
+      "kind": "card",
+      "refersTo": "surface",
+      "description": "Panneau plat pour indicateurs, tendances ou notes.",
+      "html": "<section class=\"ds-surface\"><h2>Sommeil</h2><p>7,3 h</p></section>",
+      "css": ".ds-surface { border: 1px solid #2a3029; border-radius: 12px; background: #151915; padding: 16px 19px; color: #edf0e9; font-family: 'IBM Plex Sans', sans-serif; } .ds-surface h2 { margin: 0 0 10px; font-size: 14px; font-weight: 500; } .ds-surface p { margin: 0; color: #c6f15a; font: 400 24px/1.2 'IBM Plex Mono', monospace; }"
+    },
+    {
+      "name": "Pastille de démonstration",
+      "kind": "chip",
+      "refersTo": "demo-chip",
+      "description": "Identifie clairement les valeurs synthétiques.",
+      "html": "<span class=\"ds-demo\"><i></i> Mode démo</span>",
+      "css": ".ds-demo { display: inline-flex; min-height: 25px; align-items: center; gap: 7px; border: 1px solid #3b472c; border-radius: 8px; background: #171d14; padding: 4px 8px; color: #d4ef9a; font: 500 10px/1.2 'IBM Plex Sans', sans-serif; } .ds-demo i { width: 6px; height: 6px; border-radius: 50%; background: #c6f15a; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Le Registre d’Exposition",
+    "overview": "Le tableau présente la journée et la semaine comme un carnet d’observation : des valeurs lisibles, des comparaisons calmes et une charge figurée par des bandes finement hachurées. Les hachures identifient la charge visuellement et restent compréhensibles sans dépendre uniquement de la couleur. Le registre privilégie la lecture rapide sur un fond sombre, avec des surfaces plates, des traits fins et un accent citron réservé aux états utiles.",
+    "keyCharacteristics": ["Lecture quotidienne et hebdomadaire en premier", "Charge codée par des hachures", "Mode synthétique étiqueté près des données"],
+    "rules": [
+      { "name": "La Règle du Signal", "body": "Réserver le citron aux actions, états sélectionnés et données mises en évidence.", "section": "colors" },
+      { "name": "La Règle des Mesures", "body": "Garder les chiffres alignés, les unités distinctes et les sources à proximité.", "section": "typography" },
+      { "name": "La Règle du Registre", "body": "Exposer les unités, périodes, provenance et limites de chaque panneau.", "section": "components" }
+    ],
+    "dos": ["Do label synthetic demonstration values close to their measurements.", "Do use hatching to encode training load."],
+    "donts": ["Don't present synthetic measurements as personal Garmin data.", "Don't communicate a state with color alone.", "Don't add decorative glow or gradients to data surfaces."]
+  }
+}
