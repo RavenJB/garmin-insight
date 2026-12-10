@@ -44,6 +44,18 @@ export type Preferences = {
   language: "fr" | "en";
 };
 
+export type SyncRun = {
+  id: number;
+  status: "running" | "success" | "partial" | "failed";
+  started_at: string;
+  finished_at: string | null;
+  from_date: string;
+  to_date: string;
+  activities_synced: number;
+  metric_days_synced: number;
+  error_summary: string | null;
+};
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { credentials: "include", ...init });
   if (!response.ok) {
@@ -65,6 +77,15 @@ export const pairSession = (code: string) => request<{ csrf_token: string }>("/a
 export const getPreferences = () => request<Preferences & { ai_provider: "none" }>("/api/v1/preferences");
 export const getLocalDemo = () => request<DemoData>("/api/v1/demo");
 export const getGarminStatus = () => request<{ connected: boolean }>("/api/v1/garmin/status");
+export const getGarminSync = () => request<{ latest: SyncRun | null; history: SyncRun[] }>("/api/v1/garmin/sync");
+
+export function startGarminSync(csrf: string) {
+  return request<{ started: boolean }>("/api/v1/garmin/sync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-GI-CSRF": csrf },
+    body: JSON.stringify({}),
+  });
+}
 
 export function connectGarmin(apiKey: string, csrf: string) {
   return request<{ connected: boolean }>("/api/v1/garmin/connect", {

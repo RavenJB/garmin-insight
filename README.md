@@ -2,7 +2,7 @@
 
 **Your personal performance lab.** — votre laboratoire personnel de performance.
 
-Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle vise à transformer vos données Garmin en tendances et explications faciles à vérifier. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La branche `main` commence v0.2 avec un premier parcours d’authentification locale Garmin; la synchronisation des données n’est pas encore disponible.
+Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle vise à transformer vos données Garmin en tendances et explications faciles à vérifier. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La branche `main` développe v0.2 : connexion locale à la Personal API, synchronisation des activités et métriques, et stockage normalisé dans SQLite.
 
 ## Fonctionnalités de v0.1
 
@@ -13,7 +13,15 @@ Garmin Insight est une application française d’analyse sportive, pensée pour
 - Jumelage local temporaire, validation Host/Origin et protection CSRF.
 - Dashboard de démonstration adaptatif.
 
-La synchronisation Garmin, les analyses personnalisées, les fournisseurs IA, le calendrier, les rapports et les exports avancés restent à construire. Les pages qui les annoncent indiquent leur disponibilité réelle.
+## Développement v0.2
+
+- Clé Personal API stockée dans le coffre-fort du système, jamais dans SQLite ou le frontend.
+- Synchronisation manuelle et automatique lorsque le backend local fonctionne; premier import de 90 jours, puis fenêtre incrémentale avec chevauchement de deux jours.
+- Import des activités, résumés journaliers, sommeil et VFC. Les résultats partiels ne suppriment pas les mesures locales déjà validées.
+- Historique des synchronisations et protection contre les doublons.
+- Les écrans d’analyse utilisent encore des données de démonstration; le branchement des vues sur les enregistrements Garmin est prévu en v0.3.
+
+Les analyses personnalisées, les fournisseurs IA, le calendrier, les rapports et les exports avancés restent à construire. La synchronisation réelle doit être vérifiée par le propriétaire du compte dans son instance locale. Les pages qui annoncent des fonctionnalités indiquent leur disponibilité réelle.
 
 ## Démarrage rapide (Windows)
 

@@ -5,10 +5,15 @@
 ### Ajouté
 
 - Première tranche d’intégration de la Personal API Garmin : test d’authentification local et stockage de la clé dans le coffre-fort du système.
+- Synchronisation locale des activités, résumés journaliers, sommeil et VFC, avec normalisation, déduplication et historique.
+- Synchronisation au démarrage si les données réussies ont plus de 24 h, puis vérification horaire pendant que le backend tourne.
+- Déclenchement manuel et état de synchronisation dans les réglages locaux.
+- Migration SQLite `0002_garmin_sync` et routes locales de lecture des données synchronisées.
 
 ### À venir
 
-- Synchronisation des activités et mesures, persistance normalisée et historique des synchronisations.
+- Affichage analytique des données Garmin dans les vues principales (v0.3).
+- Test de compatibilité en direct par le propriétaire avec son propre compte Personal API.
 
 ## [0.1.0] — 2026-12-10
 

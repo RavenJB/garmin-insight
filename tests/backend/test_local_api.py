@@ -1,8 +1,11 @@
+from concurrent.futures import Future
+from datetime import UTC, date, datetime
+
 from fastapi.testclient import TestClient
-from sqlalchemy import inspect, select
+from sqlalchemy import func, inspect, select
 
 from backend.garmin_insight.config import AppSettings
-from backend.garmin_insight.db import Preferences
+from backend.garmin_insight.db import Activity, DailyMetrics, Preferences, SyncRun
 from backend.garmin_insight.main import create_app
 
 
@@ -54,6 +57,9 @@ def test_fresh_database_is_initialized_by_alembic(tmp_path):
         assert client.get("/api/v1/health").status_code == 200
         tables = inspect(app.state.engine).get_table_names()
         assert "preferences" in tables
+        assert "activities" in tables
+        assert "daily_metrics" in tables
+        assert "sync_runs" in tables
         assert "alembic_version" in tables
 
 
@@ -114,6 +120,15 @@ def test_garmin_key_is_stored_locally_and_never_returned(tmp_path, monkeypatch):
         assert app.state.garmin_credentials.get_api_key() == api_key
         assert client.get("/api/v1/garmin/status").json() == {"connected": True}
         assert "garmin_connected" not in client.get("/api/v1/preferences").json()
+
+        app.state.garmin_sync_coordinator._future = Future()
+        busy_disconnect = client.delete(
+            "/api/v1/garmin/connect",
+            headers={"Origin": "http://127.0.0.1:8000", "X-GI-CSRF": csrf},
+        )
+        assert busy_disconnect.status_code == 409
+        assert app.state.garmin_credentials.get_api_key() == api_key
+        app.state.garmin_sync_coordinator._future = None
 
         disconnected = client.delete(
             "/api/v1/garmin/connect",
@@ -183,6 +198,22 @@ def test_data_deletion_removes_saved_preferences(tmp_path):
             headers={"Origin": "http://127.0.0.1:8000", "X-GI-CSRF": csrf},
         )
         app.state.garmin_credentials.save_api_key("disposable-test-key")
+        with app.state.session_factory() as session:
+            session.add(
+                Activity(garmin_activity_id="test-activity", updated_at="2026-12-10T00:00:00Z")
+            )
+            session.add(
+                DailyMetrics(calendar_date=date(2026, 12, 10), updated_at="2026-12-10T00:00:00Z")
+            )
+            session.add(
+                SyncRun(
+                    started_at=datetime.now(UTC).isoformat(),
+                    status="success",
+                    from_date=date(2026, 12, 1),
+                    to_date=date(2026, 12, 10),
+                )
+            )
+            session.commit()
         response = client.delete(
             "/api/v1/data", headers={"Origin": "http://127.0.0.1:8000", "X-GI-CSRF": csrf}
         )
@@ -190,3 +221,39 @@ def test_data_deletion_removes_saved_preferences(tmp_path):
         assert response.json()["deleted"] == "preferences_and_garmin_credentials"
         assert client.get("/api/v1/preferences").status_code == 401
         assert app.state.garmin_credentials.get_api_key() is None
+        with app.state.session_factory() as session:
+            assert session.scalar(select(func.count()).select_from(Activity)) == 0
+            assert session.scalar(select(func.count()).select_from(DailyMetrics)) == 0
+            assert session.scalar(select(func.count()).select_from(SyncRun)) == 0
+
+
+def test_sync_endpoint_requires_csrf_and_connected_key(tmp_path):
+    app, client = make_client(tmp_path)
+    with client:
+        code = app.state.pairing._pairing_code
+        csrf = client.post(
+            "/api/v1/pair", json={"code": code}, headers={"Origin": "http://127.0.0.1:8000"}
+        ).json()["csrf_token"]
+        no_csrf = client.post(
+            "/api/v1/garmin/sync",
+            json={},
+            headers={"Origin": "http://127.0.0.1:8000"},
+        )
+        no_key = client.post(
+            "/api/v1/garmin/sync",
+            json={},
+            headers={"Origin": "http://127.0.0.1:8000", "X-GI-CSRF": csrf},
+        )
+        status = client.get("/api/v1/garmin/sync")
+        data = client.get("/api/v1/garmin/data")
+
+        assert no_csrf.status_code == 403
+        assert no_key.status_code == 409
+        assert status.status_code == 200
+        assert status.json() == {"latest": None, "history": []}
+        assert data.status_code == 200
+        assert data.json() == {
+            "source": "garmin_personal_api",
+            "activities": [],
+            "daily_metrics": [],
+        }

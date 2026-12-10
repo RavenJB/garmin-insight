@@ -7,7 +7,7 @@ import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
 import { GarminConnectStep } from "./components/GarminConnectStep";
 import { demoData } from "./data/demo";
-import { deleteLocalData, disconnectGarmin, getEnvironment, getGarminStatus, getLocalDemo, getPreferences, getSession, getSetup, pairSession, savePreferences, type Activity as ActivityData, type DemoData, type Preferences } from "./lib/api";
+import { deleteLocalData, disconnectGarmin, getEnvironment, getGarminStatus, getGarminSync, getLocalDemo, getPreferences, getSession, getSetup, pairSession, savePreferences, startGarminSync, type Activity as ActivityData, type DemoData, type Preferences } from "./lib/api";
 import { cn } from "./lib/utils";
 import { pearsonCorrelation } from "./lib/stats";
 
@@ -108,12 +108,33 @@ function Settings() {
   const { csrf } = useContext(Session);
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const [syncRequestedAfterId, setSyncRequestedAfterId] = useState<number | null>(null);
   const query = useQuery({ queryKey: ["preferences"], queryFn: getPreferences, retry: false, enabled: !pagesDemo });
   const garmin = useQuery({ queryKey: ["garmin-status"], queryFn: getGarminStatus, retry: false, enabled: !pagesDemo });
+  const sync = useQuery({
+    queryKey: ["garmin-sync"],
+    queryFn: getGarminSync,
+    retry: false,
+    enabled: !pagesDemo && garmin.data?.connected === true,
+    refetchInterval: (current) =>
+      current.state.data?.latest?.status === "running"
+        || (syncRequestedAfterId !== null
+          && (current.state.data?.latest?.id ?? 0) <= syncRequestedAfterId)
+        ? 1500
+        : false,
+  });
   const [prefs, setPrefs] = useState<Preferences>({ setup_complete: true, sports: ["course", "renforcement", "vélo"], unit_system: "metric", timezone: "Europe/Paris", weekly_goal_km: 25, language: "fr" });
   const [message, setMessage] = useState("");
   const [confirm, setConfirm] = useState(false);
   useEffect(() => { if (query.data) setPrefs(query.data); }, [query.data]);
+  useEffect(() => {
+    if (
+      syncRequestedAfterId !== null
+      && sync.data?.latest
+      && sync.data.latest.id > syncRequestedAfterId
+      && sync.data.latest.status !== "running"
+    ) setSyncRequestedAfterId(null);
+  }, [sync.data?.latest, syncRequestedAfterId]);
 
   if (query.isLoading) return <Loading />;
   if (!pagesDemo && query.error) return <div className="enter"><Heading title="Réglages" description="Préférences et options de confidentialité." /><Advice>Jumelez cette interface au backend local pour accéder aux réglages.<Button size="sm" onClick={() => { localStorage.removeItem("gi_demo_skipped"); navigate("/wizard"); }}>Ouvrir l’assistant <ArrowRight size={14} /></Button></Advice></div>;
@@ -133,6 +154,27 @@ function Settings() {
     try { await disconnectGarmin(csrf); await qc.invalidateQueries({ queryKey: ["garmin-status"] }); await qc.invalidateQueries({ queryKey: ["preferences"] }); setMessage("Clé Garmin supprimée du coffre-fort local."); }
     catch (error) { setMessage(error instanceof Error ? error.message : "La déconnexion a échoué."); }
   };
+  const synchronize = async () => {
+    if (!csrf) return;
+    try {
+      setSyncRequestedAfterId(sync.data?.latest?.id ?? 0);
+      await startGarminSync(csrf);
+      setMessage("Synchronisation démarrée. Elle continue dans le backend local.");
+      await sync.refetch();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "La synchronisation n’a pas démarré.");
+    }
+  };
+  const lastSync = sync.data?.latest;
+  const syncLabel = !garmin.data?.connected
+    ? "Connectez Garmin pour synchroniser."
+    : sync.isLoading
+      ? "Lecture de l’historique…"
+      : !lastSync
+        ? "Aucune synchronisation enregistrée."
+        : lastSync.status === "running"
+          ? `Synchronisation en cours · ${lastSync.from_date} → ${lastSync.to_date}`
+          : `${lastSync.activities_synced} activités · ${lastSync.metric_days_synced} journées de métriques · ${lastSync.finished_at ? new Date(lastSync.finished_at).toLocaleString("fr-FR") : "en cours"}`;
   return <div className="enter">
     <Heading title="Réglages" description="Préférences et options de confidentialité de cette instance." />
     {pagesDemo && <DemoBanner />}
@@ -143,9 +185,10 @@ function Settings() {
       <label>Objectif course / semaine<input disabled={pagesDemo} type="number" min="0" max="500" value={prefs.weekly_goal_km} onChange={(event) => mutate("weekly_goal_km", Number(event.target.value))} /></label>
       <label>Langue<select disabled><option>Français</option><option>English (version future)</option></select></label>
     </div><div className="settings-actions"><span role="status">{pagesDemo ? "La démo statique n’enregistre aucune préférence." : message}</span><Button onClick={save} disabled={pagesDemo}>Enregistrer</Button></div></Surface>
-    <Surface className="settings-panel mt-3"><PanelHeading title="Garmin Personal API" detail="Connexion personnelle à l’API officielle Garmin" /><div className="source-list"><span>État <b>{pagesDemo ? "Indisponible sur la démo statique" : garmin.isLoading ? "Vérification…" : garmin.error ? "Statut indisponible" : garmin.data?.connected ? "Clé enregistrée localement" : "Non configuré"}</b></span><span>Stockage du secret <b>{pagesDemo ? "Aucun" : "Coffre-fort du système d’exploitation"}</b></span></div><div className="settings-actions"><span role="status">{message}</span>{!pagesDemo && (garmin.data?.connected ? <Button variant="outline" onClick={disconnect}>Déconnecter</Button> : <Button variant="outline" onClick={() => { localStorage.removeItem("gi_demo_skipped"); navigate("/wizard"); }}>Configurer Garmin</Button>)}</div></Surface>
-    <Surface className="settings-panel mt-3"><PanelHeading title="Sources et confidentialité" detail="Les données restent sur cet appareil" /><div className="source-list"><span>Fournisseur IA <Badge>Prévu en v0.4</Badge></span><span>Données affichées <b><i className="demo-dot" /> {pagesDemo ? "Démonstration synthétique" : garmin.data?.connected ? "Compte Garmin local" : "Démonstration synthétique"}</b></span><span>Base personnelle <b>{pagesDemo ? "Aucun stockage personnel" : "SQLite · cet appareil"}</b></span></div>{!pagesDemo && <Button variant="outline" size="sm" onClick={() => { localStorage.removeItem("gi_demo_skipped"); navigate("/wizard"); }}>Relancer l’assistant</Button>}</Surface>
-    {!pagesDemo && <div className="danger-zone mt-3"><div><h2>Supprimer les préférences locales</h2><p>Efface les préférences v0.1 et déconnecte cette session. La démo n’est pas stockée.</p></div>{confirm ? <><span>Confirmer ?</span><Button variant="danger" size="sm" onClick={erase}>Supprimer</Button><Button variant="ghost" size="sm" onClick={() => setConfirm(false)}>Annuler</Button></> : <Button variant="danger" size="sm" onClick={() => setConfirm(true)}>Supprimer les données locales</Button>}</div>}
+    <Surface className="settings-panel mt-3"><PanelHeading title="Garmin Personal API" detail="Connexion personnelle à l’API officielle Garmin" /><div className="source-list"><span>État <b>{pagesDemo ? "Indisponible sur la démo statique" : garmin.isLoading ? "Vérification…" : garmin.error ? "Statut indisponible" : garmin.data?.connected ? "Clé enregistrée localement" : "Non configuré"}</b></span><span>Stockage du secret <b>{pagesDemo ? "Aucun" : "Coffre-fort du système d’exploitation"}</b></span></div><div className="settings-actions"><span role="status">{message}</span>{!pagesDemo && (garmin.data?.connected ? <Button variant="outline" onClick={disconnect} disabled={lastSync?.status === "running"}>Déconnecter</Button> : <Button variant="outline" onClick={() => { localStorage.removeItem("gi_demo_skipped"); navigate("/wizard"); }}>Configurer Garmin</Button>)}</div></Surface>
+    {!pagesDemo && garmin.data?.connected && <Surface className="settings-panel mt-3"><PanelHeading title="Synchronisation locale" detail="Activités, résumés journaliers, sommeil et VFC" /><div className="source-list"><span>Dernière activité <b>{syncLabel}</b></span>{lastSync?.error_summary && <span>État partiel <b>{lastSync.error_summary}</b></span>}</div><div className="settings-actions"><span role="status">{message}</span><Button onClick={synchronize} disabled={!csrf || lastSync?.status === "running"}>{lastSync?.status === "running" ? "Synchronisation…" : "Synchroniser maintenant"}</Button></div></Surface>}
+    <Surface className="settings-panel mt-3"><PanelHeading title="Sources et confidentialité" detail="Les données restent sur cet appareil" /><div className="source-list"><span>Fournisseur IA <Badge>Prévu en v0.4</Badge></span><span>Données des vues <b><i className="demo-dot" /> {pagesDemo ? "Démonstration synthétique" : "Démo synthétique · affichage Garmin en v0.3"}</b></span><span>Base personnelle <b>{pagesDemo ? "Aucun stockage personnel" : "SQLite · cet appareil"}</b></span></div>{!pagesDemo && <Button variant="outline" size="sm" onClick={() => { localStorage.removeItem("gi_demo_skipped"); navigate("/wizard"); }}>Relancer l’assistant</Button>}</Surface>
+    {!pagesDemo && <div className="danger-zone mt-3"><div><h2>Supprimer les données locales</h2><p>Efface les préférences, mesures Garmin, historique de synchronisation et la clé stockés sur cette machine. La démo n’est pas stockée.</p></div>{confirm ? <><span>Confirmer ?</span><Button variant="danger" size="sm" onClick={erase} disabled={lastSync?.status === "running"}>Supprimer</Button><Button variant="ghost" size="sm" onClick={() => setConfirm(false)}>Annuler</Button></> : <Button variant="danger" size="sm" onClick={() => setConfirm(true)} disabled={lastSync?.status === "running"}>Supprimer les données locales</Button>}</div>}
   </div>;
 }
 

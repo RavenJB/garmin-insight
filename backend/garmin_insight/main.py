@@ -4,12 +4,13 @@ import logging
 import secrets
 import sys
 from contextlib import asynccontextmanager
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated
 
 from alembic import command
 from alembic.config import Config
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -17,7 +18,15 @@ from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy.orm import Session
 
 from .config import AppSettings
-from .db import Preferences, get_preferences, make_engine, make_session_factory
+from .db import (
+    Activity,
+    DailyMetrics,
+    Preferences,
+    SyncRun,
+    get_preferences,
+    make_engine,
+    make_session_factory,
+)
 from .garmin import (
     CredentialStoreUnavailable,
     GarminAuthenticationError,
@@ -25,6 +34,12 @@ from .garmin import (
     GarminService,
 )
 from .security import SESSION_COOKIE, PairingManager
+from .sync import (
+    MAX_SYNC_DAYS,
+    GarminSyncService,
+    SyncCoordinator,
+    serialize_sync_run,
+)
 
 logger = logging.getLogger("garmin_insight")
 LOCAL_PORT = 8000
@@ -37,6 +52,11 @@ class PairRequest(BaseModel):
 
 class GarminConnectInput(BaseModel):
     api_key: SecretStr = Field(min_length=16, max_length=4096)
+
+
+class SyncInput(BaseModel):
+    from_date: date | None = None
+    to_date: date | None = None
 
 
 class PreferencesInput(BaseModel):
@@ -76,6 +96,8 @@ def create_app(
     pairing = PairingManager()
     credential_store = credential_store or GarminCredentialStore()
     garmin_service = GarminService(credential_store, settings.data_dir)
+    sync_service = GarminSyncService(garmin_service, factory)
+    sync_coordinator = SyncCoordinator(sync_service)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -95,7 +117,9 @@ def create_app(
             f"\nGarmin Insight — code de jumelage (valide 5 min) : {pairing._pairing_code}\n",
             file=sys.stderr,
         )
+        sync_coordinator.start_daily_scheduler()
         yield
+        sync_coordinator.stop()
         engine.dispose()
 
     app = FastAPI(
@@ -111,6 +135,8 @@ def create_app(
     app.state.pairing = pairing
     app.state.garmin_credentials = credential_store
     app.state.garmin_service = garmin_service
+    app.state.garmin_sync = sync_service
+    app.state.garmin_sync_coordinator = sync_coordinator
 
     @app.exception_handler(RequestValidationError)
     async def validation_error_without_input(request: Request, exc: RequestValidationError):
@@ -258,11 +284,123 @@ def create_app(
         _, expected = _authenticated(request)
         if not csrf or not secrets.compare_digest(csrf, expected):
             raise HTTPException(status_code=403, detail="Jeton CSRF invalide")
+        if sync_coordinator.is_running():
+            raise HTTPException(
+                status_code=409,
+                detail="Attendez la fin de la synchronisation avant de déconnecter Garmin.",
+            )
         try:
             credential_store.delete_api_key()
         except CredentialStoreUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from None
         return {"connected": False}
+
+    @app.get("/api/v1/garmin/sync")
+    def garmin_sync_status(request: Request):
+        _authenticated(request)
+        latest = sync_service.latest_run()
+        return {
+            "latest": serialize_sync_run(latest),
+            "history": [serialize_sync_run(item) for item in sync_service.history()],
+        }
+
+    @app.post("/api/v1/garmin/sync", status_code=202)
+    def start_garmin_sync(
+        body: SyncInput,
+        request: Request,
+        csrf: Annotated[str | None, Header(alias="X-GI-CSRF")] = None,
+    ):
+        _, expected = _authenticated(request)
+        if not csrf or not secrets.compare_digest(csrf, expected):
+            raise HTTPException(status_code=403, detail="Jeton CSRF invalide")
+        try:
+            connected = credential_store.is_configured()
+        except CredentialStoreUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+        if not connected:
+            raise HTTPException(status_code=409, detail="Connectez d’abord votre compte Garmin.")
+        default_from, default_to = sync_service.default_window()
+        from_date = body.from_date or default_from
+        to_date = body.to_date or default_to
+        if from_date > to_date:
+            raise HTTPException(
+                status_code=422, detail="La date de début doit précéder la date de fin."
+            )
+        if (to_date - from_date).days >= MAX_SYNC_DAYS:
+            raise HTTPException(
+                status_code=422,
+                detail=f"La période maximale de synchronisation est de {MAX_SYNC_DAYS} jours.",
+            )
+        if not sync_coordinator.start(body.from_date, body.to_date):
+            raise HTTPException(status_code=409, detail="Une synchronisation est déjà en cours.")
+        return {"started": True}
+
+    @app.get("/api/v1/garmin/data")
+    def read_garmin_data(
+        request: Request,
+        from_date: date | None = Query(default=None),
+        to_date: date | None = Query(default=None),
+        limit: int = Query(default=100, ge=1, le=500),
+        session: Session = Depends(_session_dependency),
+    ):
+        _authenticated(request)
+        if from_date and to_date and from_date > to_date:
+            raise HTTPException(
+                status_code=422, detail="La date de début doit précéder la date de fin."
+            )
+        activity_query = (
+            session.query(Activity).order_by(Activity.started_at_utc.desc()).limit(limit)
+        )
+        if from_date:
+            activity_query = activity_query.filter(
+                Activity.started_at_local >= from_date.isoformat()
+            )
+        if to_date:
+            activity_query = activity_query.filter(
+                Activity.started_at_local < (to_date + timedelta(days=1)).isoformat()
+            )
+        metric_query = (
+            session.query(DailyMetrics).order_by(DailyMetrics.calendar_date.desc()).limit(limit)
+        )
+        if from_date:
+            metric_query = metric_query.filter(DailyMetrics.calendar_date >= from_date)
+        if to_date:
+            metric_query = metric_query.filter(DailyMetrics.calendar_date <= to_date)
+        activities = activity_query.all()
+        metrics = metric_query.all()
+        return {
+            "source": "garmin_personal_api",
+            "activities": [
+                {
+                    "id": item.garmin_activity_id,
+                    "name": item.name,
+                    "sport_type": item.sport_type,
+                    "sport_sub_type": item.sport_sub_type,
+                    "started_at_utc": item.started_at_utc,
+                    "started_at_local": item.started_at_local,
+                    "distance_m": item.distance_m,
+                    "duration_s": item.duration_s,
+                    "elapsed_duration_s": item.elapsed_duration_s,
+                    "elevation_gain_m": item.elevation_gain_m,
+                    "average_speed_mps": item.average_speed_mps,
+                    "calories_kcal": item.calories_kcal,
+                    "average_hr_bpm": item.average_hr_bpm,
+                    "max_hr_bpm": item.max_hr_bpm,
+                    "average_cadence": item.average_cadence,
+                    "average_power_w": item.average_power_w,
+                    "vo2_max": item.vo2_max,
+                }
+                for item in activities
+            ],
+            "daily_metrics": [
+                {
+                    key: getattr(item, key)
+                    for key in DailyMetrics.__table__.columns.keys()
+                    if key != "id"
+                }
+                for item in metrics
+            ],
+        }
 
     @app.put("/api/v1/preferences")
     def save_preferences(
@@ -298,14 +436,22 @@ def create_app(
         csrf: Annotated[str | None, Header(alias="X-GI-CSRF")] = None,
     ):
         session_id, expected = _authenticated(request)
-        if not csrf or not __import__("secrets").compare_digest(csrf, expected):
+        if not csrf or not secrets.compare_digest(csrf, expected):
             raise HTTPException(status_code=403, detail="Jeton CSRF invalide")
+        if sync_coordinator.is_running():
+            raise HTTPException(
+                status_code=409,
+                detail="Attendez la fin de la synchronisation avant d’effacer les données.",
+            )
         try:
             garmin_service.disconnect()
         except CredentialStoreUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from None
         request.app.state.pairing.revoke(session_id)
         with factory() as session:
+            session.query(Activity).delete(synchronize_session=False)
+            session.query(DailyMetrics).delete(synchronize_session=False)
+            session.query(SyncRun).delete(synchronize_session=False)
             session.query(Preferences).delete()
             session.commit()
         response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="strict")

@@ -3,11 +3,13 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Protocol
 
 import keyring
+from garmin_personal_api import GarminPersonalApiClient
 from garmin_personal_api.auth import PersonalApiAuthenticator
 
 GARMIN_API_KEY_SERVICE = "garmin-insight"
@@ -120,10 +122,12 @@ class GarminService:
         data_dir: Path,
         *,
         authenticator_factory: Callable[..., PersonalApiAuthenticator] = PersonalApiAuthenticator,
+        client_factory: Callable[..., GarminPersonalApiClient] = GarminPersonalApiClient,
     ) -> None:
         self._credential_store = credential_store
         self._data_dir = data_dir
         self._authenticator_factory = authenticator_factory
+        self._client_factory = client_factory
 
     def connect(self, api_key: str) -> None:
         self._credential_store.ensure_available()
@@ -181,3 +185,57 @@ class GarminService:
 
     def disconnect(self) -> bool:
         return self._credential_store.delete_api_key()
+
+    def has_credentials(self) -> bool:
+        return self._credential_store.is_configured()
+
+    @contextmanager
+    def authenticated_client(self) -> Iterator[GarminPersonalApiClient]:
+        """Use the official SDK with a temporary bearer-token cache for one sync run."""
+        api_key = self._credential_store.get_api_key()
+        if not api_key:
+            raise GarminAuthenticationError("Aucune clé Personal API Garmin n’est configurée.")
+        self._data_dir.mkdir(parents=True, exist_ok=True)
+        override = os.environ.get("GARMIN_PERSONAL_API_BASE_URL")
+        if override and override.rstrip("/") != GARMIN_API_BASE_URL:
+            raise GarminAuthenticationError(
+                "L’URL Personal API configurée n’est pas l’hôte officiel Garmin."
+            )
+        authenticator = None
+        client = None
+        try:
+            with tempfile.TemporaryDirectory(prefix="garmin-sync-", dir=self._data_dir) as work_dir:
+                cache_file = Path(work_dir) / "bearer-token.json"
+                if os.name != "nt":
+                    os.chmod(work_dir, 0o700)
+                authenticator = self._authenticator_factory(
+                    bearer_token_cache_file=cache_file,
+                    timeout=30,
+                )
+                if authenticator.base_url.rstrip("/") != GARMIN_API_BASE_URL:
+                    raise GarminAuthenticationError(
+                        "L’URL Personal API configurée n’est pas l’hôte officiel Garmin."
+                    )
+                try:
+                    token = authenticator.obtain_token(api_key)
+                    client = self._client_factory(token.access_token, timeout=30)
+                except Exception as exc:
+                    status_code = getattr(exc, "status_code", None)
+                    if status_code in (401, 403):
+                        raise GarminAuthenticationError(
+                            "Garmin a refusé la clé ou l’accès aux données. "
+                            "Vérifiez la clé dans Garmin Connect."
+                        ) from None
+                    if status_code == 429:
+                        raise GarminAuthenticationError(
+                            "Garmin limite temporairement les demandes. Réessayez plus tard."
+                        ) from None
+                    raise GarminAuthenticationError(
+                        "La synchronisation Garmin a échoué. Vérifiez la connexion puis réessayez."
+                    ) from None
+                yield client
+        finally:
+            if client is not None:
+                client.close()
+            if authenticator is not None:
+                authenticator.close()
