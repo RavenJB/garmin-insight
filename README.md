@@ -2,7 +2,7 @@
 
 **Your personal performance lab.** — votre laboratoire personnel de performance.
 
-Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle vise à transformer vos données Garmin en tendances et explications faciles à vérifier. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La v0.2 ajoute la connexion locale à la Personal API, la synchronisation des activités et métriques, et leur stockage normalisé dans SQLite.
+Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle vise à transformer vos données Garmin en tendances et explications faciles à vérifier. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La release **v0.2.0** ajoute la connexion locale à la Personal API, la synchronisation des activités et métriques, et leur stockage normalisé dans SQLite. La release **v0.3.0** ajoute l’analyse locale du tableau de bord, du sommeil, de la récupération, de la course, du vélo et du renforcement musculaire.
 
 ## Fonctionnalités de v0.1
 
@@ -19,9 +19,15 @@ Garmin Insight est une application française d’analyse sportive, pensée pour
 - Synchronisation manuelle et automatique lorsque le backend local fonctionne; premier import de 90 jours, puis fenêtre incrémentale avec chevauchement de deux jours.
 - Import des activités, résumés journaliers, sommeil et VFC. Les résultats partiels ne suppriment pas les mesures locales déjà validées.
 - Historique des synchronisations, contrôle manuel depuis le tableau ou les réglages, vérification quotidienne pendant que le backend tourne et protection contre les doublons.
-- Les écrans d’analyse utilisent encore des données de démonstration; le branchement des vues sur les enregistrements Garmin est prévu en v0.3.
 
-Les analyses affichées à partir des données Garmin sont prévues en v0.3; les vues actuelles restent explicitement en mode démo. La synchronisation v0.2 a été vérifiée contre la Personal API depuis une instance locale; la présence de chaque métrique dépend néanmoins du compte et des appareils utilisés. Les tests CI utilisent des réponses synthétiques et ne requièrent pas d’identifiants.
+## v0.3 — Analyses locales
+
+- Vue d’ensemble, sommeil, récupération, activités et performance alimentés par les enregistrements synchronisés localement.
+- La page Performance donne la priorité au renforcement et au vélo, avec une section course disponible même sans activité importée. Les détails absents des réponses Garmin ne sont pas reconstitués.
+- Analyses déterministes fondées sur les repères personnels, comparaisons à période équivalente, indicateurs, fenêtres d’observation et données insuffisantes explicitement signalés.
+- Les corrélations, le coach IA, les rapports, les objectifs persistants et le calendrier restent des écrans de démonstration planifiés pour les versions suivantes.
+
+Le tableau de bord local permet de choisir une période (7, 30, 90, 183, 365 jours ou dates personnalisées) et la comparer à la période précédente. Les unités choisies dans les préférences sont appliquées aux distances, allures, vitesses et dénivelés. Les vues présentent les champs d’activité réellement enregistrés (durée, fréquence cardiaque, cadence, puissance, effet Garmin, calories et VO₂ max lorsque disponibles) et permettent de comparer des courses de distance proche. L’analyse de récupération compare les 7 derniers jours aux 28 jours personnels précédents; le volume des séances est un contexte séparé, car les champs importés ne fournissent pas une charge Garmin normalisée. L’analyse du sommeil compare les nuits disponibles à l’historique personnel et signale les écarts atypiques. Ces analyses descriptives ne sont pas des avis médicaux; les mesures manquantes ne sont pas complétées. La synchronisation v0.2 a été vérifiée contre la Personal API depuis une instance locale; les tests CI utilisent des réponses synthétiques et ne requièrent pas d’identifiants.
 
 ## Démarrage rapide (Windows)
 

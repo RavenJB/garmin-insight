@@ -42,7 +42,7 @@ def test_health_and_environment_are_local_only(tmp_path):
     with client:
         assert client.get("/api/v1/health").json() == {
             "status": "ok",
-            "version": "0.2.0",
+            "version": "0.3.0",
             "local_only": True,
         }
         environment = client.get("/api/v1/environment").json()
@@ -180,6 +180,8 @@ def test_demo_is_synthetic_and_not_saved_in_user_database(tmp_path):
         demo = client.get("/api/v1/demo").json()
         assert demo["synthetic"] is True
         assert len(demo["days"]) == 30
+        assert demo["as_of"] == date.today().isoformat()
+        assert demo["activities"][0]["date"] == date.today().isoformat()
         assert demo["activities"][0]["distance_km"] == 7.2
         with app.state.session_factory() as session:
             assert session.scalars(select(Preferences)).all() == []
@@ -250,10 +252,48 @@ def test_sync_endpoint_requires_csrf_and_connected_key(tmp_path):
         assert no_csrf.status_code == 403
         assert no_key.status_code == 409
         assert status.status_code == 200
-        assert status.json() == {"latest": None, "history": []}
+        assert status.json() == {"latest": None, "last_successful": None, "history": []}
         assert data.status_code == 200
         assert data.json() == {
             "source": "garmin_personal_api",
             "activities": [],
             "daily_metrics": [],
         }
+
+
+def test_recovery_analysis_is_local_session_protected_and_uses_saved_metrics(tmp_path):
+    app, client = make_client(tmp_path)
+    with client:
+        assert client.get("/api/v1/garmin/analysis/recovery").status_code == 401
+        assert client.get("/api/v1/garmin/analysis/sleep").status_code == 401
+        code = app.state.pairing._pairing_code
+        client.post(
+            "/api/v1/pair", json={"code": code}, headers={"Origin": "http://127.0.0.1:8000"}
+        )
+        with app.state.session_factory() as session:
+            session.add(
+                DailyMetrics(
+                    calendar_date=date(2026, 12, 10),
+                    hrv_last_night_avg_ms=52,
+                    sleep_duration_s=7 * 3600,
+                    updated_at="2026-12-10T00:00:00Z",
+                )
+            )
+            session.add(
+                Activity(
+                    garmin_activity_id="utc-date-activity",
+                    started_at_utc="2026-12-10T08:00:00+00:00",
+                    updated_at="2026-12-10T08:00:00Z",
+                )
+            )
+            session.commit()
+        response = client.get("/api/v1/garmin/analysis/recovery")
+        assert response.status_code == 200
+        assert response.json()["source"] == "application_analysis"
+        assert response.json()["state"] == "insufficient_data"
+        sleep = client.get("/api/v1/garmin/analysis/sleep")
+        assert sleep.status_code == 200
+        assert sleep.json()["state"] == "available"
+        assert sleep.json()["indicators"][0]["key"] == "sleep_duration_s"
+        dated_data = client.get("/api/v1/garmin/data?from_date=2026-12-10&to_date=2026-12-10")
+        assert [item["id"] for item in dated_data.json()["activities"]] == ["utc-date-activity"]

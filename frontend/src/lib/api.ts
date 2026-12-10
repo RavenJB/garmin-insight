@@ -56,6 +56,95 @@ export type SyncRun = {
   error_summary: string | null;
 };
 
+export type GarminActivity = {
+  id: string;
+  name: string | null;
+  sport_type: string | null;
+  sport_sub_type: string | null;
+  started_at_utc: string | null;
+  started_at_local: string | null;
+  distance_m: number | null;
+  duration_s: number | null;
+  elapsed_duration_s: number | null;
+  elevation_gain_m: number | null;
+  average_speed_mps: number | null;
+  calories_kcal: number | null;
+  average_hr_bpm: number | null;
+  max_hr_bpm: number | null;
+  average_cadence: number | null;
+  average_power_w: number | null;
+  vo2_max: number | null;
+  aerobic_training_effect: number | null;
+  anaerobic_training_effect: number | null;
+};
+
+export type GarminDay = {
+  calendar_date: string;
+  steps: number | null;
+  distance_m: number | null;
+  calories_total_kcal: number | null;
+  calories_active_kcal: number | null;
+  resting_hr_bpm: number | null;
+  stress_average: number | null;
+  body_battery_latest: number | null;
+  body_battery_charged: number | null;
+  body_battery_drained: number | null;
+  intensity_moderate_minutes: number | null;
+  intensity_vigorous_minutes: number | null;
+  sleep_duration_s: number | null;
+  sleep_deep_s: number | null;
+  sleep_light_s: number | null;
+  sleep_rem_s: number | null;
+  sleep_awake_s: number | null;
+  sleep_score: number | null;
+  sleep_avg_hr_bpm: number | null;
+  hrv_weekly_avg_ms: number | null;
+  hrv_last_night_avg_ms: number | null;
+  hrv_baseline_low_ms: number | null;
+  hrv_baseline_high_ms: number | null;
+  hrv_status: string | null;
+};
+
+export type GarminData = {
+  source: "garmin_personal_api";
+  activities: GarminActivity[];
+  daily_metrics: GarminDay[];
+};
+
+export type RecoveryAnalysis = {
+  source: "application_analysis";
+  state: "good_recovery" | "moderate_fatigue" | "high_fatigue" | "insufficient_data";
+  score: number | null;
+  confidence: string;
+  observation_period?: { baseline_from: string; recent_from: string; through: string };
+  indicators: Array<{
+    key: string; label: string; unit: string; baseline_mean: number; recent_mean: number;
+    change_percent: number | null; baseline_observations: number; recent_observations: number;
+    direction: "favorable" | "unfavorable" | "stable"; standardized_change: number;
+  }>;
+  training_context?: {
+    recent_sessions: number;
+    recent_duration_hours: number;
+    baseline_weekly_sessions: number;
+    baseline_weekly_duration_hours: number;
+    note: string;
+  };
+  explanation: string;
+};
+
+export type SleepAnalysis = {
+  source: "application_analysis";
+  state: "available" | "insufficient_data";
+  reference_available: boolean;
+  observation_period: { reference_from: string; recent_from: string; through: string } | null;
+  indicators: Array<{
+    key: string; label: string; unit: string; recent_mean: number;
+    reference_mean: number | null; recent_observations: number; reference_observations: number;
+  }>;
+  unusual_nights: string[];
+  recommendations: string[];
+};
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { credentials: "include", ...init });
   if (!response.ok) {
@@ -77,7 +166,10 @@ export const pairSession = (code: string) => request<{ csrf_token: string }>("/a
 export const getPreferences = () => request<Preferences & { ai_provider: "none" }>("/api/v1/preferences");
 export const getLocalDemo = () => request<DemoData>("/api/v1/demo");
 export const getGarminStatus = () => request<{ connected: boolean }>("/api/v1/garmin/status");
-export const getGarminSync = () => request<{ latest: SyncRun | null; history: SyncRun[] }>("/api/v1/garmin/sync");
+export const getGarminSync = () => request<{ latest: SyncRun | null; last_successful: SyncRun | null; history: SyncRun[] }>("/api/v1/garmin/sync");
+export const getGarminData = () => request<GarminData>("/api/v1/garmin/data?limit=500");
+export const getRecoveryAnalysis = () => request<RecoveryAnalysis>("/api/v1/garmin/analysis/recovery");
+export const getSleepAnalysis = () => request<SleepAnalysis>("/api/v1/garmin/analysis/sleep");
 
 export function startGarminSync(csrf: string) {
   return request<{ started: boolean }>("/api/v1/garmin/sync", {

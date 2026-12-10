@@ -4,8 +4,11 @@ from datetime import date, timedelta
 
 
 def demo_payload() -> dict:
-    """Fixed synthetic sample, intentionally isolated from the SQLite user database."""
-    today = date(2026, 12, 10)
+    """Synthetic sample anchored to today, isolated from the SQLite user database."""
+    today = date.today()
+
+    def day_offset(days: int) -> str:
+        return (today - timedelta(days=days)).isoformat()
     days = []
     for offset in range(29, -1, -1):
         day = today - timedelta(days=offset)
@@ -29,7 +32,7 @@ def demo_payload() -> dict:
         )
     activities = [
         {
-            "date": "2026-12-10",
+            "date": day_offset(0),
             "sport": "course",
             "name": "Footing facile",
             "distance_km": 7.2,
@@ -40,7 +43,7 @@ def demo_payload() -> dict:
             "load": 68,
         },
         {
-            "date": "2026-12-08",
+            "date": day_offset(2),
             "sport": "renforcement",
             "name": "Renforcement",
             "distance_km": None,
@@ -51,7 +54,7 @@ def demo_payload() -> dict:
             "load": 31,
         },
         {
-            "date": "2026-12-06",
+            "date": day_offset(4),
             "sport": "course",
             "name": "Sortie longue",
             "distance_km": 14.4,
@@ -62,7 +65,7 @@ def demo_payload() -> dict:
             "load": 122,
         },
         {
-            "date": "2026-12-04",
+            "date": day_offset(6),
             "sport": "vélo",
             "name": "Vélo endurance",
             "distance_km": 32.8,
@@ -73,7 +76,7 @@ def demo_payload() -> dict:
             "load": 73,
         },
         {
-            "date": "2026-12-02",
+            "date": day_offset(8),
             "sport": "course",
             "name": "Intervalles",
             "distance_km": 8.1,

@@ -1,5 +1,30 @@
 # Journal des modifications
 
+## [0.3.0] — 2026-12-10
+
+### Ajouté
+
+- Les vues Vue d’ensemble, Sommeil, Récupération, Activités et Performance utilisent les données synchronisées locales lorsqu’un compte Garmin est connecté.
+- État de la source explicite : données Garmin locales ou démo synthétique; une erreur de lecture Garmin ne déclenche pas de repli sur la démo.
+- Dates de démonstration relatives à la date courante pour garder le scénario utile après la publication.
+- Tableau de bord filtrable sur 7, 30, 90, 183 ou 365 jours, ou sur une période personnalisée, avec comparaison à la période précédente et date de la dernière synchronisation réussie.
+- Affichage des métriques réellement stockées, avec indisponibilités conservées, tableaux d’activités, durées et phases de sommeil et volume hebdomadaire de course.
+- Comparaison de séances de course à distance proche, avec une tolérance explicite de ±10 % et sans inclure les séances sans allure mesurée.
+- Vue Performance centrée sur la discipline principale de l’utilisateur : fréquence et durée hebdomadaires de renforcement, cardio et calories mesurés, dernières séances et comparaison descriptive des métriques de récupération après renforcement.
+- Analyse vélo dédiée avec distance hebdomadaire, vitesse agrégée sur les seules sorties possédant durée et distance, dénivelé et cardio disponibles; puissance et cadence restent absentes lorsqu’elles ne sont pas importées.
+- Les sections course restent fonctionnelles sans historique et affichent un état vide explicite.
+- Respect du choix d’unités km/miles dans les distances, allures, vitesses et dénivelés affichés.
+- Analyse de récupération déterministe comparant les 7 derniers jours aux 28 jours personnels précédents, avec indicateurs, observations, écarts normalisés et niveau de confiance.
+- Analyse du sommeil fondée sur les nuits disponibles : moyennes sur 7 et 30 nuits, écarts atypiques à la variabilité personnelle et recommandations descriptives.
+- Contexte d’entraînement (séances et durée récente comparées à la moyenne hebdomadaire précédente), séparé du score de récupération.
+- Route locale protégée par la session jumelée pour lire l’analyse; champs d’effet d’entraînement exposés lorsqu’ils sont présents.
+
+### Limites connues
+
+- Le score de récupération et les anomalies de sommeil sont descriptifs, sans valeur médicale ni validation clinique.
+- L’API importée ne fournit pas de charge d’entraînement normalisée; aucune charge n’est calculée dans cette tranche.
+- Les corrélations et le coach IA restent prévus pour v0.4; les rapports, objectifs persistants, calendrier et prédictions de course restent prévus pour v0.5.
+
 ## [0.2.0] — 2026-12-10
 
 ### Ajouté

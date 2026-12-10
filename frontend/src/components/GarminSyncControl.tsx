@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { getGarminStatus, getGarminSync, startGarminSync } from "../lib/api";
@@ -7,6 +7,7 @@ import { Button } from "./ui/button";
 
 export function GarminSyncControl({ csrf }: { csrf: string | null }) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [message, setMessage] = useState("");
   const [requestedAfterId, setRequestedAfterId] = useState<number | null>(null);
   const garmin = useQuery({ queryKey: ["garmin-status"], queryFn: getGarminStatus, retry: false });
@@ -28,8 +29,11 @@ export function GarminSyncControl({ csrf }: { csrf: string | null }) {
     setMessage(latest.status === "failed"
       ? latest.error_summary ?? "La synchronisation a échoué."
       : `${latest.status === "partial" ? `Import partiel · ${latest.error_summary ?? "Données incomplètes"}` : "Import terminé"} · ${counts}`);
+    void queryClient.invalidateQueries({ queryKey: ["garmin-data"] });
+    void queryClient.invalidateQueries({ queryKey: ["recovery-analysis"] });
+    void queryClient.invalidateQueries({ queryKey: ["sleep-analysis"] });
     setRequestedAfterId(null);
-  }, [latest, requestedAfterId]);
+  }, [latest, requestedAfterId, queryClient]);
 
   const synchronize = async () => {
     if (!csrf) {

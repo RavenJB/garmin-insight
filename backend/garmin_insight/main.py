@@ -15,8 +15,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, SecretStr
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from .analysis import assess_recovery, assess_sleep
 from .config import AppSettings
 from .db import (
     Activity,
@@ -124,7 +126,7 @@ def create_app(
 
     app = FastAPI(
         title="Garmin Insight",
-        version="0.2.0",
+        version="0.3.0",
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
@@ -178,7 +180,7 @@ def create_app(
 
     @app.get("/api/v1/health")
     def health():
-        return {"status": "ok", "version": "0.2.0", "local_only": True}
+        return {"status": "ok", "version": "0.3.0", "local_only": True}
 
     @app.get("/api/v1/environment")
     def environment(request: Request):
@@ -301,6 +303,7 @@ def create_app(
         latest = sync_service.latest_run()
         return {
             "latest": serialize_sync_run(latest),
+            "last_successful": serialize_sync_run(sync_service.latest_success()),
             "history": [serialize_sync_run(item) for item in sync_service.history()],
         }
 
@@ -348,24 +351,21 @@ def create_app(
             raise HTTPException(
                 status_code=422, detail="La date de début doit précéder la date de fin."
             )
-        activity_query = (
-            session.query(Activity).order_by(Activity.started_at_utc.desc()).limit(limit)
-        )
+        activity_query = session.query(Activity)
+        activity_date = func.coalesce(Activity.started_at_local, Activity.started_at_utc)
         if from_date:
-            activity_query = activity_query.filter(
-                Activity.started_at_local >= from_date.isoformat()
-            )
+            activity_query = activity_query.filter(activity_date >= from_date.isoformat())
         if to_date:
             activity_query = activity_query.filter(
-                Activity.started_at_local < (to_date + timedelta(days=1)).isoformat()
+                activity_date < (to_date + timedelta(days=1)).isoformat()
             )
-        metric_query = (
-            session.query(DailyMetrics).order_by(DailyMetrics.calendar_date.desc()).limit(limit)
-        )
+        metric_query = session.query(DailyMetrics)
         if from_date:
             metric_query = metric_query.filter(DailyMetrics.calendar_date >= from_date)
         if to_date:
             metric_query = metric_query.filter(DailyMetrics.calendar_date <= to_date)
+        activity_query = activity_query.order_by(Activity.started_at_utc.desc()).limit(limit)
+        metric_query = metric_query.order_by(DailyMetrics.calendar_date.desc()).limit(limit)
         activities = activity_query.all()
         metrics = metric_query.all()
         return {
@@ -389,6 +389,8 @@ def create_app(
                     "average_cadence": item.average_cadence,
                     "average_power_w": item.average_power_w,
                     "vo2_max": item.vo2_max,
+                    "aerobic_training_effect": item.aerobic_training_effect,
+                    "anaerobic_training_effect": item.anaerobic_training_effect,
                 }
                 for item in activities
             ],
@@ -401,6 +403,29 @@ def create_app(
                 for item in metrics
             ],
         }
+
+    @app.get("/api/v1/garmin/analysis/recovery")
+    def read_recovery_analysis(
+        request: Request,
+        session: Session = Depends(_session_dependency),
+    ):
+        _authenticated(request)
+        metrics = session.query(DailyMetrics).order_by(DailyMetrics.calendar_date.asc()).all()
+        activities = session.query(Activity).all()
+        result = assess_recovery(metrics, activities)
+        result["source"] = "application_analysis"
+        return result
+
+    @app.get("/api/v1/garmin/analysis/sleep")
+    def read_sleep_analysis(
+        request: Request,
+        session: Session = Depends(_session_dependency),
+    ):
+        _authenticated(request)
+        metrics = session.query(DailyMetrics).order_by(DailyMetrics.calendar_date.asc()).all()
+        result = assess_sleep(metrics)
+        result["source"] = "application_analysis"
+        return result
 
     @app.put("/api/v1/preferences")
     def save_preferences(
