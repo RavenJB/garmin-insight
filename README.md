@@ -20,7 +20,7 @@ Garmin, les analyses personnalisées, les fournisseurs IA, le calendrier, les ra
 Prérequis : Python 3.12+, Node.js 20.19+ ou 22.12+ et npm 10+.
 
 ```powershell
-git clone https://github.com/VOTRE_COMPTE/garmin-insight.git
+git clone https://github.com/RavenJB/garmin-insight.git
 cd garmin-insight
 ./scripts/install.ps1
 ./scripts/dev.ps1
