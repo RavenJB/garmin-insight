@@ -17,6 +17,7 @@ MAX_SYNC_DAYS = 366
 INITIAL_SYNC_DAYS = 90
 ACTIVITY_PAGE_SIZE = 99
 ACTIVITY_PAGE_LIMIT = 500
+SLEEP_SUMMARY_MAX_SPAN_DAYS = 31
 ACTIVITY_FIELDS = {
     "name": "activityName",
     "distance_m": "distance",
@@ -198,6 +199,15 @@ def normalize_hrv(raw: Any, updated_at: str) -> tuple[date, dict[str, Any]] | No
     }
 
 
+def _date_windows(start: date, end: date, max_span_days: int):
+    """Yield inclusive date ranges no wider than a provider's supported span."""
+    cursor = start
+    while cursor <= end:
+        window_end = min(end, cursor + timedelta(days=max_span_days))
+        yield cursor, window_end
+        cursor = window_end + timedelta(days=1)
+
+
 class GarminSyncService:
     def __init__(self, garmin: GarminService, sessions: sessionmaker) -> None:
         self._garmin = garmin
@@ -335,7 +345,7 @@ class GarminSyncService:
                                 "La liste d’activités a atteint la limite de pagination sûre."
                             )
                     except Exception as exc:
-                        errors.append(_safe_source_error(exc))
+                        errors.append(_safe_source_error(exc, "les activités"))
                     try:
                         payload = client.get_daily_summaries(
                             from_date.isoformat(), to_date.isoformat()
@@ -353,22 +363,27 @@ class GarminSyncService:
                             _merge_metric(session, *normalized)
                             metric_days.add(normalized[0])
                     except Exception as exc:
-                        errors.append(_safe_source_error(exc))
-                    try:
-                        payload = client.get_daily_sleep_summaries(
-                            from_date.isoformat(), to_date.isoformat()
-                        )
-                        if not isinstance(payload, list):
-                            raise ValueError("Réponse des données de sommeil Garmin inattendue.")
-                        for item in payload:
-                            normalized = normalize_sleep(item, datetime.now(UTC).isoformat())
-                            if normalized is None:
-                                errors.append("Une nuit sans date valide a été ignorée.")
-                                continue
-                            _merge_metric(session, *normalized)
-                            metric_days.add(normalized[0])
-                    except Exception as exc:
-                        errors.append(_safe_source_error(exc))
+                        errors.append(_safe_source_error(exc, "les résumés journaliers"))
+                    for sleep_start, sleep_end in _date_windows(
+                        from_date, to_date, SLEEP_SUMMARY_MAX_SPAN_DAYS
+                    ):
+                        try:
+                            payload = client.get_daily_sleep_summaries(
+                                sleep_start.isoformat(), sleep_end.isoformat()
+                            )
+                            if not isinstance(payload, list):
+                                raise ValueError(
+                                    "Réponse des données de sommeil Garmin inattendue."
+                                )
+                            for item in payload:
+                                normalized = normalize_sleep(item, datetime.now(UTC).isoformat())
+                                if normalized is None:
+                                    errors.append("Une nuit sans date valide a été ignorée.")
+                                    continue
+                                _merge_metric(session, *normalized)
+                                metric_days.add(normalized[0])
+                        except Exception as exc:
+                            errors.append(_safe_source_error(exc, "le sommeil"))
                     try:
                         payload = client.get_daily_hrv_summaries(
                             from_date.isoformat(), to_date.isoformat()
@@ -386,7 +401,7 @@ class GarminSyncService:
                             _merge_metric(session, *normalized)
                             metric_days.add(normalized[0])
                     except Exception as exc:
-                        errors.append(_safe_source_error(exc))
+                        errors.append(_safe_source_error(exc, "la VFC"))
             except GarminAuthenticationError as exc:
                 errors.append(str(exc))
             except CredentialStoreUnavailable as exc:
@@ -422,19 +437,19 @@ def _merge_metric(session, day: date, values: dict[str, Any]) -> None:
     session.flush()
 
 
-def _safe_source_error(exc: Exception) -> str:
+def _safe_source_error(exc: Exception, source: str) -> str:
     status_code = getattr(exc, "status_code", None)
     if status_code in (400, 401, 403):
-        return "Garmin a refusé la synchronisation (authentification ou accès)."
+        return f"Garmin a refusé {source} (plage demandée ou droits d’accès, HTTP {status_code})."
     if status_code == 429:
-        return "Garmin limite temporairement les demandes; réessayez plus tard."
+        return f"Garmin limite temporairement {source}; réessayez plus tard."
     if status_code == 412:
         return "Garmin exige une validation supplémentaire du compte avant la synchronisation."
     if status_code in (408, 504) or isinstance(exc, TimeoutError):
-        return "Délai de réponse Garmin dépassé; les données déjà reçues ont été conservées."
+        return f"Délai de réponse Garmin dépassé pour {source}; les données reçues sont conservées."
     if isinstance(exc, ValueError):
-        return str(exc)[:180]
-    return "Une partie des données n’a pas pu être récupérée auprès de Garmin."
+        return f"La réponse Garmin pour {source} est invalide."
+    return f"Une partie des données {source} n’a pas pu être récupérée auprès de Garmin."
 
 
 class SyncCoordinator:

@@ -67,16 +67,16 @@ Le paquet est une dépendance tierce, maintenue par Garmin mais livrée sous for
 4. Définir les DTO internes propres à Garmin Insight à partir des modèles du Swagger. Traiter les champs optionnels comme absents et ignorer prudemment les champs inconnus.
 5. Synchroniser par fenêtres de dates bornées, dédupliquer avec les identifiants Garmin lorsque présents, enregistrer chaque tentative et ne remplacer les données valides qu’après validation de la réponse.
 6. Gérer explicitement les erreurs d’authentification, délais réseau, réponses partielles et limitations de débit sans multiplier les appels.
-7. Demander une clé réelle uniquement dans le wizard local. L’authentification et la synchronisation en direct doivent être vérifiées par le propriétaire du compte; elles ne peuvent pas être attestées dans l’environnement CI sans ses identifiants.
+7. Demander une clé réelle uniquement dans le wizard local. La synchronisation a été vérifiée depuis une instance locale; l’environnement CI reste sans identifiants et s’appuie sur des réponses synthétiques.
 
 ## Synchronisation livrée dans le premier incrément
 
 - L’API officielle et le client Garmin publient une recherche paginée d’activités; l’import utilise `start`, `limit=99`, `startDate` et `endDate`. Chaque activité est dédupliquée avec `activityId`.
-- Les dates de résumé journalier v2, sommeil et VFC sont chargées via les wrappers du client officiel. Les noms de champs normalisés sont issus des schémas `SummarizedActivityDTO`, `UserDailySummaryV2DTO`, `DailySleepDTO` et `HrvSummaryDTO` du Swagger.
+- Les dates de résumé journalier v2, sommeil et VFC sont chargées via les wrappers du client officiel. Les noms de champs normalisés sont issus des schémas `SummarizedActivityDTO`, `UserDailySummaryV2DTO`, `DailySleepDTO` et `HrvSummaryDTO` du Swagger. Les appels sommeil sont découpés en fenêtres contiguës, avec un écart maximal de 31 jours entre début et fin : des essais sur le compte local ont renvoyé HTTP 400 pour une fenêtre plus longue et réussi avec cette limite.
 - Le premier import porte sur 90 jours; les suivants reprennent deux jours avant la dernière synchronisation réussie. Les plages manuelles sont limitées à 366 jours par l’application.
 - Chaque mesure n’est enregistrée que si son champ connu est numérique et fini ou si son statut est une chaîne attendue. Une réponse vide ou partielle n’efface aucune donnée déjà stockée.
 - Les imports peuvent être déclenchés manuellement. Pendant que FastAPI tourne, une vérification horaire lance une synchronisation si la dernière tentative terminale date d’au moins 24 h; un arrêt de l’ordinateur suspend le travail. Les tentatives interrompues sont marquées échouées après deux heures.
-- Les erreurs sont résumées sans texte de réponse Garmin ni donnée de secret. Les erreurs `401`/`403`, `412`, `429` et délais réseau ont des messages dédiés. Les nouveaux essais automatiques sont espacés d’au moins 24 h; le bouton permet un nouvel essai manuel immédiat.
+- Les erreurs sont résumées par catégorie sans texte de réponse Garmin ni donnée de secret. Les refus `400`/`401`/`403`, la validation de compte `412`, les limites `429` et les délais réseau ont des messages dédiés. Les nouveaux essais automatiques sont espacés d’au moins 24 h; le bouton permet un nouvel essai manuel immédiat.
 - SQLite garde seulement les champs normalisés et l’historique de synchronisation. Le cache bearer du SDK est temporaire et supprimé à la fermeture de chaque synchronisation.
 
 ## Sources primaires

@@ -81,6 +81,9 @@ a { color: inherit; text-decoration-color: #839077; text-underline-offset: 3px; 
 .topbar-title > i + text { color: #9da69a; }
 .topbar-title { color: #c2cbbd; }
 .topbar-actions { gap: 11px; }
+.garmin-sync-control { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.garmin-sync-control > span { max-width: 190px; overflow: hidden; color: #b7c1af; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.garmin-sync-control .spin { animation: spin .75s linear infinite; }
 .demo-chip { border-color: #3b472c; color: #d4ef9a; }
 .demo-chip > b,.demo-dot { display: inline-block; width: 6px; height: 6px; border-radius: 100%; background: #c6f15a; }
 .settings-icon { display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 7px; background: none; color: #a8b1a3; cursor: pointer; }
@@ -377,6 +380,7 @@ a { color: inherit; text-decoration-color: #839077; text-underline-offset: 3px; 
   .mobile-mark { display: inline-flex; width: 22px; height: 22px; padding: 4px; }
   .mobile-mark b:nth-child(1) { height: 6px; }.mobile-mark b:nth-child(2){height:10px}.mobile-mark b:nth-child(3){height:5px}
   .topbar-actions { gap: 8px; }
+  .garmin-sync-control > span { display: none; }
   .demo-chip { padding: 5px 8px; font-size: 9px; }
   .topbar-actions > .button { min-height: 31px; padding: 0 9px; font-size: 10px; }
   .settings-icon { display: none; }

@@ -84,6 +84,21 @@ class FakeClient:
         }
 
 
+class RangeLimitedSleepClient(FakeClient):
+    def __init__(self):
+        super().__init__()
+        self.sleep_ranges: list[tuple[date, date]] = []
+
+    def get_daily_sleep_summaries(self, start, end):
+        window = (date.fromisoformat(start), date.fromisoformat(end))
+        self.sleep_ranges.append(window)
+        if (window[1] - window[0]).days > 31:
+            error = RuntimeError("range rejected")
+            error.status_code = 400
+            raise error
+        return super().get_daily_sleep_summaries(start, end)
+
+
 def make_service(tmp_path, client):
     engine = create_engine(f"sqlite:///{tmp_path / 'sync-test.db'}")
     Base.metadata.create_all(engine)
@@ -149,7 +164,30 @@ def test_partial_sync_keeps_successful_data_and_sanitizes_provider_errors(tmp_pa
         assert metric.sleep_score is None
     assert run.status == "partial"
     assert "secret-data" not in (run.error_summary or "")
-    assert "sommeil" not in (run.error_summary or "")
+    assert "sommeil" in (run.error_summary or "")
+
+
+def test_sleep_sync_splits_ranges_to_fit_garmin_limit_without_gaps(tmp_path):
+    client = RangeLimitedSleepClient()
+    service = make_service(tmp_path, client)
+    start = date(2026, 9, 1)
+    end = date(2026, 12, 10)
+
+    run = service.start(start, end)
+
+    assert run.status == "success"
+    assert client.sleep_ranges[0][0] == start
+    assert client.sleep_ranges[-1][1] == end
+    assert all(
+        (window_end - window_start).days <= 31
+        for window_start, window_end in client.sleep_ranges
+    )
+    assert all(
+        previous_end + timedelta(days=1) == next_start
+        for (_, previous_end), (next_start, _) in zip(
+            client.sleep_ranges, client.sleep_ranges[1:], strict=False
+        )
+    )
 
 
 def test_normalized_fields_only_capture_known_payload_properties():

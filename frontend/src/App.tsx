@@ -6,6 +6,7 @@ import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, ReferenceLine,
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
 import { GarminConnectStep } from "./components/GarminConnectStep";
+import { GarminSyncControl } from "./components/GarminSyncControl";
 import { demoData } from "./data/demo";
 import { deleteLocalData, disconnectGarmin, getEnvironment, getGarminStatus, getGarminSync, getLocalDemo, getPreferences, getSession, getSetup, pairSession, savePreferences, startGarminSync, type Activity as ActivityData, type DemoData, type Preferences } from "./lib/api";
 import { cn } from "./lib/utils";
@@ -34,13 +35,14 @@ export default function App() {
 
 function Shell() {
   const route = useLocation(); const navigate = useNavigate(); const name = titles[route.pathname] ?? "Vue d’ensemble";
+  const { csrf } = useContext(Session);
   const { data, isLoading, error } = useDemo(); const { data: setup } = useQuery({ queryKey: ["setup"], queryFn: getSetup, enabled: !pagesDemo, retry: false });
   return <div className="app-shell"><aside className="sidebar">
     <Link to="/" className="brand"><i className="brand-mark"><b /><b /><b /></i><span><b>garmin insight</b><small>VOTRE LABORATOIRE</small></span></Link>
     <nav>{sections.map((group) => <div key={group.heading}><label>{group.heading}</label>{group.links.map(({ path, name, icon: Icon }) => <Link className={route.pathname === path ? "selected" : ""} key={path} to={path} aria-current={route.pathname === path ? "page" : undefined}><Icon size={16} /><span>{name}</span>{route.pathname === path && <i className="nav-tick" />}</Link>)}</div>)}</nav>
-    <div className="sidebar-bottom"><span><ShieldCheck size={15} /> Traitement local</span><button onClick={() => navigate("/reglages")}><Settings2 size={16} /> Réglages</button><small>GARMIN INSIGHT <b className="numeric">v0.2 · DEV</b></small></div>
+    <div className="sidebar-bottom"><span><ShieldCheck size={15} /> Traitement local</span><button onClick={() => navigate("/reglages")}><Settings2 size={16} /> Réglages</button><small>GARMIN INSIGHT <b className="numeric">v0.2</b></small></div>
   </aside>
-  <div className="main-column"><header className="topbar"><div className="topbar-title"><i className="brand-mark mobile-mark"><b /><b /><b /></i><span>{name}</span><i /><time className="topbar-date" dateTime="2026-12-10">Jeudi 10 décembre 2026</time></div><div className="topbar-actions"><Badge className="demo-chip"><b /> Mode démo</Badge>{!pagesDemo && !setup?.complete && <Button size="sm" variant="outline" onClick={() => navigate("/wizard")}>Configurer</Button>}<button aria-label="Réglages" className="settings-icon" onClick={() => navigate("/reglages")}><Settings2 size={17} /></button></div></header>
+  <div className="main-column"><header className="topbar"><div className="topbar-title"><i className="brand-mark mobile-mark"><b /><b /><b /></i><span>{name}</span><i /><time className="topbar-date" dateTime="2026-12-10">Jeudi 10 décembre 2026</time></div><div className="topbar-actions">{!pagesDemo && <GarminSyncControl csrf={csrf} />}<Badge className="demo-chip"><b /> Mode démo</Badge>{!pagesDemo && !setup?.complete && <Button size="sm" variant="outline" onClick={() => navigate("/wizard")}>Configurer</Button>}<button aria-label="Réglages" className="settings-icon" onClick={() => navigate("/reglages")}><Settings2 size={17} /></button></div></header>
     <main className="page"><Outlet context={{ data, isLoading, error }} /></main>
   </div>
   <nav className="mobile-nav">{[...sections.flatMap((group) => group.links), { path: "/reglages", name: "Réglages", icon: Settings2 }].map(({ path, name, icon: Icon }) => <Link key={path} to={path} className={route.pathname === path ? "on" : ""} aria-label={name}><Icon size={18} /><span>{name}</span></Link>)}</nav></div>;
@@ -116,24 +118,19 @@ function Settings() {
     queryFn: getGarminSync,
     retry: false,
     enabled: !pagesDemo && garmin.data?.connected === true,
-    refetchInterval: (current) =>
-      current.state.data?.latest?.status === "running"
-        || (syncRequestedAfterId !== null
-          && (current.state.data?.latest?.id ?? 0) <= syncRequestedAfterId)
-        ? 1500
-        : false,
+    refetchInterval: (current) => current.state.data?.latest?.status === "running"
+      || (syncRequestedAfterId !== null
+        && (current.state.data?.latest?.id ?? 0) <= syncRequestedAfterId)
+      ? 1500
+      : false,
   });
   const [prefs, setPrefs] = useState<Preferences>({ setup_complete: true, sports: ["course", "renforcement", "vélo"], unit_system: "metric", timezone: "Europe/Paris", weekly_goal_km: 25, language: "fr" });
   const [message, setMessage] = useState("");
   const [confirm, setConfirm] = useState(false);
   useEffect(() => { if (query.data) setPrefs(query.data); }, [query.data]);
   useEffect(() => {
-    if (
-      syncRequestedAfterId !== null
-      && sync.data?.latest
-      && sync.data.latest.id > syncRequestedAfterId
-      && sync.data.latest.status !== "running"
-    ) setSyncRequestedAfterId(null);
+    if (syncRequestedAfterId === null || !sync.data?.latest || sync.data.latest.id <= syncRequestedAfterId || sync.data.latest.status === "running") return;
+    setSyncRequestedAfterId(null);
   }, [sync.data?.latest, syncRequestedAfterId]);
 
   if (query.isLoading) return <Loading />;
@@ -162,6 +159,7 @@ function Settings() {
       setMessage("Synchronisation démarrée. Elle continue dans le backend local.");
       await sync.refetch();
     } catch (error) {
+      setSyncRequestedAfterId(null);
       setMessage(error instanceof Error ? error.message : "La synchronisation n’a pas démarré.");
     }
   };
@@ -204,5 +202,5 @@ function Wizard() { const { csrf,setCsrf } = useContext(Session); const qc = use
     {step===3&&<div className="wizard-content enter"><div className="wizard-icon"><Sparkles size={20}/></div><h2>Choisissez votre approche de l’IA.</h2><p>Aucun appel IA ni transfert de données n’est disponible en v0.1. Les options arriveront dans les versions indiquées.</p><div className="provider-option current"><span>●</span><div><b>Sans IA — en préparation</b><small>Le moteur déterministe arrive en v0.3. Cette démo est synthétique.</small></div><Badge>ACTUEL</Badge></div><div className="provider-option disabled"><span>○</span><div><b>OpenAI</b><small>v0.4 · consentement avant tout envoi externe.</small></div><i>V0.4</i></div><div className="provider-option disabled"><span>○</span><div><b>Ollama</b><small>v0.4 · traitement local.</small></div><i>V0.4</i></div><div className="wizard-actions spread"><Button variant="ghost" onClick={()=>setStep(2)}>Retour</Button><Button onClick={()=>setStep(4)}>Continuer <ArrowRight size={15}/></Button></div></div>}
     {step===4&&<div className="wizard-content enter"><div className="wizard-icon"><Settings2 size={20}/></div><h2>Quelques repères pour commencer.</h2><p>Enregistrés dans votre base locale et modifiables plus tard.</p><div className="wizard-form"><fieldset className="sports-field"><legend>Sports favoris</legend><div className="check-row">{[["course","Course"],["renforcement","Renforcement"],["vélo","Vélo"]].map(([k,l])=><label key={k}><input type="checkbox" checked={prefs.sports.includes(k)} onChange={(e)=>toggleSport(k,e.target.checked)}/>{l}</label>)}</div></fieldset><label>Unités<select value={prefs.unit_system} onChange={(e)=>setPrefs({...prefs,unit_system:e.target.value as Preferences["unit_system"]})}><option value="metric">Kilomètres et kilogrammes</option><option value="imperial">Miles et livres</option></select></label><label>Fuseau horaire<input value={prefs.timezone} onChange={(e)=>setPrefs({...prefs,timezone:e.target.value})}/></label><label>Objectif de course / semaine<input type="number" min="0" max="500" value={prefs.weekly_goal_km} onChange={(e)=>setPrefs({...prefs,weekly_goal_km:Number(e.target.value)})}/></label><span className="disabled-language">Langue <b>Français</b><small>Support anglais prévu dans une version future.</small></span></div>{savedError&&<p role="alert" className="form-error">{savedError}</p>}<div className="wizard-actions spread"><Button variant="ghost" onClick={()=>setStep(3)}>Retour</Button><Button onClick={()=>setStep(5)}>Récapitulatif <ArrowRight size={15}/></Button></div></div>}
     {step===5&&<div className="wizard-content enter"><div className="wizard-icon success"><Check size={20}/></div><h2>Votre espace est prêt.</h2><p>Voici les éléments configurés sur cette machine.</p><div className="summary-list"><span>Sports favoris <b>{prefs.sports.join(" · ")||"Aucun"}</b></span><span>Unités <b>{prefs.unit_system==="metric"?"Km · kg":"Mi · lb"}</b></span><span>Fuseau <b>{prefs.timezone}</b></span><span>Garmin et IA <b>Connexion Garmin facultative · IA à venir</b></span></div>{savedError&&<p role="alert" className="form-error">{savedError}</p>}<div className="wizard-actions spread"><Button variant="ghost" onClick={()=>setStep(4)}>Retour</Button><Button disabled={busy} onClick={finish}>{busy?"Enregistrement…":"Enregistrer et ouvrir le tableau"} <ArrowRight size={15}/></Button></div></div>}
-    <footer className="wizard-foot"><span><ShieldCheck size={13}/> Traitement local uniquement</span><span>GARMIN INSIGHT · V0.2 EN COURS</span></footer></main></div></div></div>;
+    <footer className="wizard-foot"><span><ShieldCheck size={13}/> Traitement local uniquement</span><span>GARMIN INSIGHT · V0.2</span></footer></main></div></div></div>;
 }

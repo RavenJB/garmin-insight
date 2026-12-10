@@ -124,7 +124,7 @@ def create_app(
 
     app = FastAPI(
         title="Garmin Insight",
-        version="0.2.0.dev0",
+        version="0.2.0",
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
@@ -178,7 +178,7 @@ def create_app(
 
     @app.get("/api/v1/health")
     def health():
-        return {"status": "ok", "version": "0.2.0.dev0", "local_only": True}
+        return {"status": "ok", "version": "0.2.0", "local_only": True}
 
     @app.get("/api/v1/environment")
     def environment(request: Request):

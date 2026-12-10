@@ -1,6 +1,6 @@
 # Journal des modifications
 
-## [0.2.0] — En préparation
+## [0.2.0] — 2026-12-10
 
 ### Ajouté
 
@@ -9,11 +9,13 @@
 - Synchronisation au démarrage si les données réussies ont plus de 24 h, puis vérification horaire pendant que le backend tourne.
 - Déclenchement manuel et état de synchronisation dans les réglages locaux.
 - Migration SQLite `0002_garmin_sync` et routes locales de lecture des données synchronisées.
+- Fenêtrage du sommeil sur 31 jours maximum, sans lacune ni chevauchement, après observation d’un HTTP 400 Garmin sur les plages plus longues.
+- Validation locale en direct : import réussi, puis répétition de la même période sans ajout de doublons.
 
-### À venir
+### Limites connues
 
 - Affichage analytique des données Garmin dans les vues principales (v0.3).
-- Test de compatibilité en direct par le propriétaire avec son propre compte Personal API.
+- La disponibilité de chaque indicateur dépend des droits Garmin et des appareils du compte; une mesure absente reste indisponible.
 
 ## [0.1.0] — 2026-12-10
 

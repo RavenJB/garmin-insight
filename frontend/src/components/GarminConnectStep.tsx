@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, ArrowRight, ArrowUpRight, Check, ShieldCheck } from "lucide-react";
 import { Button } from "./ui/button";
 import { getGarminStatus, connectGarmin } from "../lib/api";
+import { GarminSyncControl } from "./GarminSyncControl";
 
 type Props = {
   csrf: string | null;
@@ -44,7 +45,7 @@ export function GarminConnectStep({ csrf, onBack, onContinue }: Props) {
     <h2>Connectez votre compte Garmin.</h2>
     <p>La Personal API est destinée à l’accès individuel à vos propres données. Créez une clé depuis Garmin Connect Web en suivant le parcours officiel, puis collez-la ici. Garmin ne l’affiche qu’une seule fois.</p>
     <a className="text-link" href="https://developer.garmin.com/gc-developer-program/personal/personal-faq" target="_blank" rel="noreferrer">Voir comment créer une clé Personal API <ArrowUpRight size={14}/></a>
-    {connected ? <div className="provider-option current"><Check size={16}/><div><b>Compte Garmin connecté</b><small>La clé enregistrée n’est jamais réaffichée.</small></div></div> : <>
+    {connected ? <><div className="provider-option current"><Check size={16}/><div><b>Compte Garmin connecté</b><small>La clé enregistrée n’est jamais réaffichée.</small></div></div><GarminSyncControl csrf={csrf}/></> : <>
       <label className="pair-input">Clé personnelle Garmin<input type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} autoComplete="new-password" spellCheck={false} placeholder="Collez votre clé Personal API" /></label>
       <label className="provider-option"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /><span><b>Je consens au test de la clé auprès de Garmin.</b><small>En cliquant sur « Tester et enregistrer », l’API officielle Garmin reçoit la clé pour authentifier l’accès. Elle est ensuite enregistrée dans le coffre-fort du système; elle n’est jamais envoyée à GitHub Pages.</small></span></label>
       {status.error && <p className="hint">Le coffre-fort du système ne répond pas. La clé ne sera ni transmise ni enregistrée.</p>}
