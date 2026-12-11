@@ -128,7 +128,7 @@ def main() -> int:
                 health = json.loads(body)
                 assert status == 200 and health == {
                     "status": "ok",
-                    "version": "0.8.0",
+                    "version": "0.9.0",
                     "local_only": True,
                 }
                 status, _headers, body = request("/api/v1/environment")

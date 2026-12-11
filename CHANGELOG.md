@@ -1,5 +1,23 @@
 # Journal des modifications
 
+## [0.9.0] — 2026-12-11
+
+### Ajouté
+
+- Tests d’interface React pour les premières étapes de l’assistant : vérification d’environnement, code de jumelage expiré, consentement Garmin, effacement du champ de clé après validation et passage sans connexion Garmin.
+- FAQ et guide de dépannage français couvrant le jumelage, la synchronisation, les limitations de données, Ollama/OpenAI, GitHub Pages et la suppression locale.
+- Audit npm étendu aux dépendances de développement ajoutées aux tests UI.
+
+### Corrigé
+
+- Le récapitulatif du wizard indique désormais que l’IA se configure dans Réglages, au lieu de la présenter comme une fonction « à venir ».
+- Vitest inclut aussi les tests d’interface `.test.tsx` avec JSDOM.
+
+### Limites connues
+
+- Les tests du wizard simulent les réponses réseau; le smoke test v0.8 couvre le vrai démarrage local, mais aucun navigateur réel ni compte Garmin n’est utilisé en CI.
+- Le smoke test GitHub Pages et le parcours Garmin réel doivent encore être revérifiés dans la validation finale v1.0.
+
 ## [0.8.0] — 2026-12-11
 
 ### Ajouté

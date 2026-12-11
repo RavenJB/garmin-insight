@@ -2,7 +2,7 @@
 
 **Your personal performance lab.** — votre laboratoire personnel de performance.
 
-Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle transforme vos données Garmin locales en tendances et explications vérifiables. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La release **v0.2.0** ajoute la connexion locale à la Personal API, la synchronisation des activités et métriques, et leur stockage normalisé dans SQLite. La release **v0.3.0** ajoute l’analyse locale du tableau de bord, du sommeil, de la récupération, du vélo et du renforcement musculaire. La **v0.4.0** ajoute le coach déterministe, les corrélations et les fournisseurs IA facultatifs. La **v0.5.0** ajoute les rapports, objectifs persistants, calendrier, exports et projections indicatives de course. La **v0.6.0** fiabilise l’installation multiplateforme et la démo publique. La **v0.7.0** ajoute des tests de sécurité ciblés, un démarrage local vérifié et des audits de dépendances en CI. La **v0.8.0** renforce la CI multiplateforme et corrige son audit Python.
+Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle transforme vos données Garmin locales en tendances et explications vérifiables. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La release **v0.2.0** ajoute la connexion locale à la Personal API, la synchronisation des activités et métriques, et leur stockage normalisé dans SQLite. La release **v0.3.0** ajoute l’analyse locale du tableau de bord, du sommeil, de la récupération, du vélo et du renforcement musculaire. La **v0.4.0** ajoute le coach déterministe, les corrélations et les fournisseurs IA facultatifs. La **v0.5.0** ajoute les rapports, objectifs persistants, calendrier, exports et projections indicatives de course. La **v0.6.0** fiabilise l’installation multiplateforme et la démo publique. La **v0.7.0** ajoute des tests de sécurité ciblés, un démarrage local vérifié et des audits de dépendances en CI. La **v0.8.0** renforce la CI multiplateforme et corrige son audit Python. La **v0.9.0** couvre le wizard en tests UI et complète les guides de dépannage.
 
 ## Fonctionnalités de v0.1
 
@@ -71,6 +71,12 @@ Le tableau de bord local permet de choisir une période (7, 30, 90, 183, 365 jou
 - La dépendance de test pytest passe à 9.0.3 minimum; l’audit GitHub Python ignore explicitement le paquet local editable et analyse les autres paquets installés.
 - Les versions affichées et déclarées du projet passent à 0.8.0.
 
+## v0.9 — Répétition générale v1.0
+
+- Tests JSDOM du parcours wizard et du consentement explicite avant transmission de la clé à Garmin.
+- Messages corrigés pour refléter les fonctions IA déjà disponibles dans Réglages.
+- Guide FAQ/dépannage pour les erreurs de jumelage, de synchronisation Garmin, d’installation Ollama et les limites de GitHub Pages.
+
 ## Démarrage rapide (Windows)
 
 Prérequis : Python 3.12+, Node.js 20.19+ ou 22.12+ et npm 10+.
@@ -125,7 +131,7 @@ Le code de jumelage s’affiche dans le terminal. Gardez-le privé et saisissez-
 - Les préférences sont stockées dans `%LOCALAPPDATA%\GarminInsight\garmin-insight.sqlite3` sous Windows, ou dans `$XDG_DATA_HOME/garmin-insight/` sous Linux/macOS.
 - La page GitHub Pages est une vitrine et une démo statique; elle n’accède pas à votre backend local. Les navigateurs récents peuvent soumettre l’accès à `localhost` à une permission réseau locale. Le produit ne contourne pas cette protection; le mode local servi par FastAPI reste le parcours fiable.
 
-Consultez [l’architecture](docs/architecture.md), [la sécurité](docs/securite.md), [l’API Garmin](docs/garmin-api.md), [l’installation](docs/installation.md) et le [journal des versions](CHANGELOG.md).
+Consultez [l’architecture](docs/architecture.md), [la sécurité](docs/securite.md), [l’API Garmin](docs/garmin-api.md), [l’installation](docs/installation.md), la [FAQ et le dépannage](docs/faq.md) et le [journal des versions](CHANGELOG.md).
 
 ## Développement
 
