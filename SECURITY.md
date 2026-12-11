@@ -16,9 +16,9 @@ OpenAI ne reçoit des indicateurs de période qu’après consentement explicite
 
 La configuration `GARMIN_INSIGHT_DEV_ORIGIN` est réservée à l’interface de développement et n’accepte qu’une URL HTTP explicite sur `localhost`, `127.0.0.0/8` ou `::1`. Le backend n’accorde pas l’en-tête `Access-Control-Allow-Private-Network`; le middleware CORS rejette le prévol PNA observé en test. Une autorisation de navigateur ne doit pas être contournée.
 
-## Vérifications de la v0.7
+## Contrôles automatisés
 
-La CI teste notamment l’expiration du jumelage et des sessions, l’origine de développement, des prévols CORS/PNA, ainsi que le démarrage de FastAPI et Vite avec une base de test temporaire sur Windows, macOS et Linux. Elle audite les dépendances Python et tout l’arbre npm, y compris les outils de développement. Le rapport de périmètre est dans [`docs/audit-securite-v0.7.md`](docs/audit-securite-v0.7.md).
+La CI teste notamment l’expiration du jumelage et des sessions, l’origine de développement, des prévols CORS/PNA, ainsi que le démarrage de FastAPI et Vite avec une base de test temporaire sur Windows, macOS et Linux. Elle audite les dépendances Python et tout l’arbre npm, y compris les outils de développement. Le rapport ciblé des contrôles v0.7 est dans [`docs/audit-securite-v0.7.md`](docs/audit-securite-v0.7.md); la revue de préparation v1.0 et ses limites sont dans [`docs/audit-securite-v1.0.md`](docs/audit-securite-v1.0.md).
 
 Ces contrôles ne constituent pas un test d’intrusion indépendant. Ils n’évaluent pas les vulnérabilités du système d’exploitation, du navigateur, du trousseau de mots de passe, du service Garmin ou d’Ollama; aucun compte réel n’est utilisé par la suite automatisée.
 

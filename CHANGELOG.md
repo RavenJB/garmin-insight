@@ -1,5 +1,21 @@
 # Journal des modifications
 
+## [1.0.0] — 2026-12-11
+
+### Version stable
+
+- Synchronisation des versions backend, frontend et fichiers de verrouillage; une vérification dédiée échoue en CI si elles divergent.
+- Smoke test local configurable par variables d’environnement pour utiliser des ports distincts lorsqu’une instance de développement occupe les ports par défaut.
+- Documentation de lancement, de sécurité, de compatibilité Garmin, de confidentialité et des limites du mode GitHub Pages consolidée pour la première version stable.
+- Les workflows v0.9 sur le commit de base ont tous réussi : tests Python 3.12/3.13/3.14, tests/build frontend, smoke Windows/macOS/Linux, audits de dépendances et publication de la démo Pages.
+
+### Limites connues
+
+- Les tests automatisés n’utilisent pas de compte Garmin réel ni d’identifiants. Chaque utilisateur vérifie son accès Personal API et les champs disponibles sur son appareil.
+- GitHub Pages contient uniquement des données synthétiques et ne se connecte pas au backend personnel local; la protection PNA/LNA des navigateurs peut empêcher ce type de liaison.
+- Les champs de musculation dépendent des résumés fournis par Garmin; séries, répétitions, charges levées et groupes musculaires ne sont pas inventés.
+- Les recommandations sont des analyses générales, pas des conseils médicaux. Les sorties IA OpenAI impliquent un transfert minimal de données après consentement par requête.
+
 ## [0.9.0] — 2026-12-11
 
 ### Ajouté

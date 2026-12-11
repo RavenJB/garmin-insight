@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,6 +20,7 @@ class AppSettings(BaseSettings):
 
     data_dir: Path = default_data_dir()
     dev_origin: str | None = None
+    local_port: int = Field(default=8000, ge=1024, le=65535)
 
     @field_validator("dev_origin")
     @classmethod
@@ -58,7 +59,10 @@ class AppSettings(BaseSettings):
 
     @property
     def allowed_origins(self) -> set[str]:
-        origins = {"http://127.0.0.1:8000", "http://localhost:8000"}
+        origins = {
+            f"http://127.0.0.1:{self.local_port}",
+            f"http://localhost:{self.local_port}",
+        }
         if self.dev_origin:
             origins.add(self.dev_origin.rstrip("/"))
         return origins

@@ -67,7 +67,6 @@ from .sync import (
 )
 
 logger = logging.getLogger("garmin_insight")
-LOCAL_PORT = 8000
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
 
@@ -294,7 +293,10 @@ def create_app(
     @app.middleware("http")
     async def local_boundary(request: Request, call_next):
         host = request.headers.get("host", "").lower()
-        allowed_hosts = {f"127.0.0.1:{LOCAL_PORT}", f"localhost:{LOCAL_PORT}"}
+        allowed_hosts = {
+            f"127.0.0.1:{settings.local_port}",
+            f"localhost:{settings.local_port}",
+        }
         if settings.dev_origin:
             from urllib.parse import urlparse
 

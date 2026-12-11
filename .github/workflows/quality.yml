@@ -43,6 +43,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Vérifier la cohérence des versions publiées
+        run: python scripts/check_versions.py
       - name: Vérifier la syntaxe des scripts Unix
         run: bash -n scripts/install.sh scripts/dev.sh
 

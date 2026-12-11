@@ -11,13 +11,18 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import urllib.error
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BACKEND_URL = "http://127.0.0.1:8000"
-FRONTEND_URL = "http://127.0.0.1:5173"
+with open(ROOT / "pyproject.toml", "rb") as project_file:
+    EXPECTED_VERSION = tomllib.load(project_file)["project"]["version"]
+BACKEND_PORT = int(os.environ.get("GARMIN_INSIGHT_SMOKE_BACKEND_PORT", "8000"))
+FRONTEND_PORT = int(os.environ.get("GARMIN_INSIGHT_SMOKE_FRONTEND_PORT", "5173"))
+BACKEND_URL = f"http://127.0.0.1:{BACKEND_PORT}"
+FRONTEND_URL = f"http://127.0.0.1:{FRONTEND_PORT}"
 
 
 def port_is_open(port: int) -> bool:
@@ -71,8 +76,11 @@ def stop_process(process: subprocess.Popen | None) -> None:
 
 
 def main() -> int:
-    if port_is_open(8000) or port_is_open(5173):
-        print("Échec: libérez les ports 8000 et 5173 avant le smoke test.", file=sys.stderr)
+    if port_is_open(BACKEND_PORT) or port_is_open(FRONTEND_PORT):
+        print(
+            f"Échec: libérez les ports {BACKEND_PORT} et {FRONTEND_PORT} avant le smoke test.",
+            file=sys.stderr,
+        )
         return 2
     node = shutil.which("node")
     vite = ROOT / "frontend" / "node_modules" / "vite" / "bin" / "vite.js"
@@ -84,7 +92,9 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="garmin-insight-smoke-") as data_dir:
         environment = os.environ.copy()
         environment["GARMIN_INSIGHT_DATA_DIR"] = data_dir
+        environment["GARMIN_INSIGHT_LOCAL_PORT"] = str(BACKEND_PORT)
         environment["GARMIN_INSIGHT_DEV_ORIGIN"] = FRONTEND_URL
+        environment["VITE_BACKEND_URL"] = BACKEND_URL
         # uvicorn prints the one-use pairing code; keep both server streams private.
         with open(os.devnull, "wb") as null_stream:
             try:
@@ -97,7 +107,7 @@ def main() -> int:
                         "--host",
                         "127.0.0.1",
                         "--port",
-                        "8000",
+                        str(BACKEND_PORT),
                     ],
                     cwd=ROOT,
                     env=environment,
@@ -112,8 +122,9 @@ def main() -> int:
                         "--host",
                         "127.0.0.1",
                         "--port",
-                        "5173",
+                        str(FRONTEND_PORT),
                         "--strictPort",
+                        "--bypass-lock",
                     ],
                     cwd=ROOT / "frontend",
                     env=environment,
@@ -128,7 +139,7 @@ def main() -> int:
                 health = json.loads(body)
                 assert status == 200 and health == {
                     "status": "ok",
-                    "version": "0.9.0",
+                    "version": EXPECTED_VERSION,
                     "local_only": True,
                 }
                 status, _headers, body = request("/api/v1/environment")

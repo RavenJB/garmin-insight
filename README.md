@@ -2,7 +2,7 @@
 
 **Your personal performance lab.** — votre laboratoire personnel de performance.
 
-Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle transforme vos données Garmin locales en tendances et explications vérifiables. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La release **v0.2.0** ajoute la connexion locale à la Personal API, la synchronisation des activités et métriques, et leur stockage normalisé dans SQLite. La release **v0.3.0** ajoute l’analyse locale du tableau de bord, du sommeil, de la récupération, du vélo et du renforcement musculaire. La **v0.4.0** ajoute le coach déterministe, les corrélations et les fournisseurs IA facultatifs. La **v0.5.0** ajoute les rapports, objectifs persistants, calendrier, exports et projections indicatives de course. La **v0.6.0** fiabilise l’installation multiplateforme et la démo publique. La **v0.7.0** ajoute des tests de sécurité ciblés, un démarrage local vérifié et des audits de dépendances en CI. La **v0.8.0** renforce la CI multiplateforme et corrige son audit Python. La **v0.9.0** couvre le wizard en tests UI et complète les guides de dépannage.
+Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle transforme vos données Garmin locales en tendances et explications vérifiables. La release **v1.0.0** rassemble le wizard, la connexion Garmin Personal API, la synchronisation locale, l’analyse, les rapports, le calendrier, les objectifs, les exports, les options IA facultatives et la démo publique. Les versions **v0.1.0 à v0.9.0** ont livré progressivement ces fonctions; le [journal des modifications](CHANGELOG.md) détaille les étapes et limites de chaque version.
 
 ## Fonctionnalités de v0.1
 
@@ -71,11 +71,19 @@ Le tableau de bord local permet de choisir une période (7, 30, 90, 183, 365 jou
 - La dépendance de test pytest passe à 9.0.3 minimum; l’audit GitHub Python ignore explicitement le paquet local editable et analyse les autres paquets installés.
 - Les versions affichées et déclarées du projet passent à 0.8.0.
 
-## v0.9 — Répétition générale v1.0
+## v0.9 — Tests UI et dépannage
 
 - Tests JSDOM du parcours wizard et du consentement explicite avant transmission de la clé à Garmin.
 - Messages corrigés pour refléter les fonctions IA déjà disponibles dans Réglages.
 - Guide FAQ/dépannage pour les erreurs de jumelage, de synchronisation Garmin, d’installation Ollama et les limites de GitHub Pages.
+
+## v1.0 — Première version stable
+
+- Les versions du backend Python, du frontend et des paquets déclarés sont vérifiées ensemble en CI.
+- Le smoke test local accepte des ports personnalisés pour vérifier une installation sans arrêter une instance déjà lancée.
+- Les workflows valident tests backend sur Python 3.12–3.14, tests et build frontend, démarrage interprocessus sur Windows/macOS/Linux, audit de dépendances et déploiement de la démo Pages.
+- L’installation et les analyses personnelles restent locales. La CI n’utilise aucun compte Garmin réel; la présence et les champs disponibles dépendent toujours du compte et de l’appareil.
+- GitHub Pages sert une démo synthétique; les règles de navigateur PNA/LNA ne permettent pas de promettre une connexion stable du site public au backend local.
 
 ## Démarrage rapide (Windows)
 
@@ -131,7 +139,7 @@ Le code de jumelage s’affiche dans le terminal. Gardez-le privé et saisissez-
 - Les préférences sont stockées dans `%LOCALAPPDATA%\GarminInsight\garmin-insight.sqlite3` sous Windows, ou dans `$XDG_DATA_HOME/garmin-insight/` sous Linux/macOS.
 - La page GitHub Pages est une vitrine et une démo statique; elle n’accède pas à votre backend local. Les navigateurs récents peuvent soumettre l’accès à `localhost` à une permission réseau locale. Le produit ne contourne pas cette protection; le mode local servi par FastAPI reste le parcours fiable.
 
-Consultez [l’architecture](docs/architecture.md), [la sécurité](docs/securite.md), [l’API Garmin](docs/garmin-api.md), [l’installation](docs/installation.md), la [FAQ et le dépannage](docs/faq.md) et le [journal des versions](CHANGELOG.md).
+Consultez [l’architecture](docs/architecture.md), [la sécurité](docs/securite.md), la [revue de sécurité v1.0](docs/audit-securite-v1.0.md), [l’API Garmin](docs/garmin-api.md), [l’installation](docs/installation.md), la [FAQ et le dépannage](docs/faq.md) et le [journal des versions](CHANGELOG.md).
 
 ## Développement
 

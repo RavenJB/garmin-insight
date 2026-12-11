@@ -42,6 +42,17 @@ def test_development_origin_rejects_remote_or_ambiguous_urls(tmp_path, origin):
         AppSettings(data_dir=tmp_path, dev_origin=origin)
 
 
+def test_custom_local_port_is_used_only_for_loopback_origins(tmp_path):
+    settings = AppSettings(data_dir=tmp_path, local_port=18000)
+
+    assert settings.allowed_origins == {
+        "http://127.0.0.1:18000",
+        "http://localhost:18000",
+    }
+    with pytest.raises(ValidationError):
+        AppSettings(data_dir=tmp_path, local_port=80)
+
+
 def test_pairing_code_is_single_use_and_expires():
     with patch("backend.garmin_insight.security.time.time", return_value=1000):
         manager = PairingManager()
