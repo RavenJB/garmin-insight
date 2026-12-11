@@ -72,7 +72,7 @@ def test_health_and_environment_are_local_only(tmp_path):
     with client:
         assert client.get("/api/v1/health").json() == {
             "status": "ok",
-            "version": "0.5.0",
+            "version": "0.6.0",
             "local_only": True,
         }
         environment = client.get("/api/v1/environment").json()

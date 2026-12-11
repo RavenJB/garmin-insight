@@ -38,3 +38,29 @@ jobs:
         run: npm run test
       - working-directory: frontend
         run: npm run build
+
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier la syntaxe des scripts Unix
+        run: bash -n scripts/install.sh scripts/dev.sh
+
+  scripts-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier la syntaxe des scripts PowerShell
+        shell: pwsh
+        run: |
+          $parseErrors = @()
+          foreach ($script in Get-ChildItem scripts -Filter *.ps1) {
+            $tokens = $null
+            $fileErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$tokens, [ref]$fileErrors) | Out-Null
+            $parseErrors += $fileErrors
+          }
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | ForEach-Object { Write-Error $_.ToString() }
+            exit 1
+          }

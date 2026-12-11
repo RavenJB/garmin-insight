@@ -1,5 +1,20 @@
 # Journal des modifications
 
+## [0.6.0] — 2026-12-11
+
+### Ajouté
+
+- Scripts d’installation et de lancement pour macOS et Linux, en complément des scripts Windows.
+- Vérifications plus explicites des prérequis et démarrage Windows qui évite les instances Vite dupliquées et nettoie le serveur web lancé par le script.
+- Documentation de sécurité mise à jour pour refléter les identifiants Garmin/IA, les données locales et les fonctions réellement livrées.
+- Déploiement Pages conditionné aux tests frontend et vérification de syntaxe des scripts shell en CI.
+- Démo synthétique recentrée sur le renforcement/powerlifting, avec le vélo et la course en compléments; dates et calendrier de démonstration relatifs.
+
+### Limites connues
+
+- GitHub Pages reste une démo statique synthétique; les données privées nécessitent l’application locale.
+- Les workflows GitHub vérifient les tests et le build, mais ne peuvent pas valider une connexion Garmin réelle sans compte utilisateur.
+
 ## [0.5.0] — 2026-12-11
 
 ### Ajouté

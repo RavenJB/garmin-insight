@@ -2,7 +2,7 @@
 
 **Your personal performance lab.** — votre laboratoire personnel de performance.
 
-Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle transforme vos données Garmin locales en tendances et explications vérifiables. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La release **v0.2.0** ajoute la connexion locale à la Personal API, la synchronisation des activités et métriques, et leur stockage normalisé dans SQLite. La release **v0.3.0** ajoute l’analyse locale du tableau de bord, du sommeil, de la récupération, du vélo et du renforcement musculaire. La **v0.4.0** ajoute le coach déterministe, les corrélations et les fournisseurs IA facultatifs. La **v0.5.0** ajoute les rapports, objectifs persistants, calendrier, exports et projections indicatives de course.
+Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle transforme vos données Garmin locales en tendances et explications vérifiables. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La release **v0.2.0** ajoute la connexion locale à la Personal API, la synchronisation des activités et métriques, et leur stockage normalisé dans SQLite. La release **v0.3.0** ajoute l’analyse locale du tableau de bord, du sommeil, de la récupération, du vélo et du renforcement musculaire. La **v0.4.0** ajoute le coach déterministe, les corrélations et les fournisseurs IA facultatifs. La **v0.5.0** ajoute les rapports, objectifs persistants, calendrier, exports et projections indicatives de course. La **v0.6.0** fiabilise l’installation multiplateforme et la démo publique.
 
 ## Fonctionnalités de v0.1
 
@@ -50,6 +50,13 @@ Le tableau de bord local permet de choisir une période (7, 30, 90, 183, 365 jou
 - Données, objectifs, calendrier, rapports et exports restent sur la machine. Le rapport courant est conservé dans SQLite à sa génération.
 - La régularité du sommeil reste une cible non calculable avec les champs actuellement stockés; séries, répétitions et poids de musculation ne sont pas extrapolés des séances Garmin.
 
+## v0.6 — Fiabilité d’installation et sécurité
+
+- Scripts reproductibles pour Windows, macOS et Linux avec contrôle des versions Python, Node.js et npm.
+- Le démarrage Windows évite un second backend sur le même port, reconnaît l’instance Vite du projet et arrête le frontend lancé quand le backend s’arrête.
+- GitHub Pages lance aussi les tests frontend avant le déploiement; la CI vérifie la syntaxe des scripts shell.
+- La politique de sécurité décrit le fonctionnement v0.6 et les canaux de signalement adaptés au dépôt public.
+
 ## Démarrage rapide (Windows)
 
 Prérequis : Python 3.12+, Node.js 20.19+ ou 22.12+ et npm 10+.
@@ -81,6 +88,19 @@ Dans un second terminal à la racine :
 $env:GARMIN_INSIGHT_DEV_ORIGIN = "http://127.0.0.1:5173"
 python -m uvicorn backend.garmin_insight.main:app --host 127.0.0.1 --port 8000
 ```
+
+## macOS et Linux
+
+Prérequis : Python 3.12+, Node.js 20.19+ ou 22.12+ et npm 10+.
+
+```bash
+git clone https://github.com/RavenJB/garmin-insight.git
+cd garmin-insight
+bash scripts/install.sh
+bash scripts/dev.sh
+```
+
+Le code de jumelage s’affiche dans le terminal. Gardez-le privé et saisissez-le seulement dans l’interface locale.
 
 ## Données et vie privée
 
