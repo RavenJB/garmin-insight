@@ -5,11 +5,12 @@ import { Activity, Bike, Heart, Moon, ShieldCheck, Sparkles, TrendingUp, Waves }
 import {
   Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import { generateAISummary, getAIConfiguration, getGarminSync, type AISummary, type CoachSummary, type CorrelationAnalysis, type GarminActivity, type GarminData, type GarminDay, type RecoveryAnalysis, type SleepAnalysis } from "./lib/api";
+import { generateAISummary, getAIConfiguration, getGarminSync, type AISummary, type CoachSummary, type CorrelationAnalysis, type GarminActivity, type GarminData, type GarminDay, type RecoveryAnalysis, type RunningPredictions, type SleepAnalysis } from "./lib/api";
 import { Button } from "./components/ui/button";
 import { findSimilarActivities } from "./lib/stats";
 import { compareRecoveryAfterStrength, weeklyCycling, weeklyStrength } from "./lib/sports";
 import { meanAvailable, periodDelta } from "./lib/period";
+import { PredictionsPanel } from "./PlanningPages";
 
 const number = (value: number | null | undefined, digits = 0) =>
   value == null || !Number.isFinite(value) ? "—" : value.toFixed(digits);
@@ -38,11 +39,11 @@ const pace = (activity: GarminActivity, unit: UnitSystem) => {
   return paceFromSpeed(activity.average_speed_mps, unit);
 };
 
-export function GarminPage({ path, data, recovery, sleepAnalysis, unitSystem, csrf, recoveryError, sleepError, retryRecovery, retrySleep, coach, coachPeriod, setCoachPeriod, coachError, retryCoach, correlations, correlationsError, retryCorrelations }: { path: string; data: GarminData; recovery: RecoveryAnalysis | undefined; sleepAnalysis: SleepAnalysis | undefined; unitSystem: UnitSystem; csrf: string | null; recoveryError: boolean; sleepError: boolean; retryRecovery: () => void; retrySleep: () => void; coach?: CoachSummary; coachPeriod: "daily" | "weekly"; setCoachPeriod: (period: "daily" | "weekly") => void; coachError: boolean; retryCoach: () => void; correlations?: CorrelationAnalysis; correlationsError: boolean; retryCorrelations: () => void }) {
+export function GarminPage({ path, data, recovery, sleepAnalysis, unitSystem, csrf, recoveryError, sleepError, retryRecovery, retrySleep, coach, coachPeriod, setCoachPeriod, coachError, retryCoach, correlations, correlationsError, retryCorrelations, predictions, predictionsLoading, predictionsError }: { path: string; data: GarminData; recovery: RecoveryAnalysis | undefined; sleepAnalysis: SleepAnalysis | undefined; unitSystem: UnitSystem; csrf: string | null; recoveryError: boolean; sleepError: boolean; retryRecovery: () => void; retrySleep: () => void; coach?: CoachSummary; coachPeriod: "daily" | "weekly"; setCoachPeriod: (period: "daily" | "weekly") => void; coachError: boolean; retryCoach: () => void; correlations?: CorrelationAnalysis; correlationsError: boolean; retryCorrelations: () => void; predictions?: RunningPredictions; predictionsLoading: boolean; predictionsError: boolean }) {
   if (path === "/sommeil") return <SleepPage days={data.daily_metrics} analysis={sleepAnalysis} analysisError={sleepError} onRetry={retrySleep} />;
   if (path === "/recuperation") return <RecoveryPage recovery={recovery} analysisError={recoveryError} onRetry={retryRecovery} />;
   if (path === "/activites") return <ActivitiesPage activities={data.activities} unitSystem={unitSystem} />;
-  if (path === "/performance") return <PerformancePage data={data} unitSystem={unitSystem} />;
+  if (path === "/performance") return <PerformancePage data={data} unitSystem={unitSystem} predictions={predictions} predictionsLoading={predictionsLoading} predictionsError={predictionsError} />;
   if (path === "/coach") return <CoachPage csrf={csrf} summary={coach} period={coachPeriod} setPeriod={setCoachPeriod} unitSystem={unitSystem} error={coachError} retry={retryCoach} />;
   if (path === "/correlations") return <CorrelationsPage analysis={correlations} error={correlationsError} retry={retryCorrelations} />;
   return <OverviewPage data={data} recovery={recovery} unitSystem={unitSystem} analysisError={recoveryError} onRetry={retryRecovery} />;
@@ -242,7 +243,7 @@ function CorrelationsPage({ analysis, error, retry }: { analysis: CorrelationAna
   </div>;
 }
 
-function PerformancePage({ data, unitSystem }: { data: GarminData; unitSystem: UnitSystem }) {
+function PerformancePage({ data, unitSystem, predictions, predictionsLoading, predictionsError }: { data: GarminData; unitSystem: UnitSystem; predictions?: RunningPredictions; predictionsLoading: boolean; predictionsError: boolean }) {
   const running = data.activities.filter(isRunning);
   const cycling = data.activities.filter(isCycling);
   const strength = data.activities.filter(isStrength);
@@ -314,5 +315,6 @@ function PerformancePage({ data, unitSystem }: { data: GarminData; unitSystem: U
     <section className="surface activity-panel mt-3"><div className="panel-heading"><div><h2>Dernières sorties vélo</h2><p>Distance, vitesse, dénivelé et cardio selon les champs Garmin disponibles.</p></div></div><ActivityTable activities={cyclingLatest} compact unitSystem={unitSystem} /></section>
     <section className="surface metric-strip mt-3"><Metric title="Course" value={totalRun.toFixed(1)} unit={` ${distanceUnit(unitSystem)}`} detail={`${running.length} séances enregistrées`} Icon={TrendingUp} /><Metric title="Plus longue course" value={number(longestRun == null ? null : longestRun / distanceDivisor(unitSystem), 1)} unit={` ${distanceUnit(unitSystem)}`} detail="Séance enregistrée" Icon={Activity} /><Metric title="Allure la plus rapide ≥ 5 km" value={paceFromSpeed(fastestLongRun, unitSystem)} detail="Course enregistrée" Icon={TrendingUp} /><Metric title="VO₂ max observée" value={number(vo2Max, 1)} unit=" ml/kg/min" detail="Valeur maximale synchronisée" Icon={Heart} /></section>
     <section className="surface chart-panel mt-3"><div className="panel-heading"><div><h2>Course · distance hebdomadaire</h2><p>{runWeeks.length} semaines avec distance connue · somme des activités</p></div></div>{runWeeks.length ? <div className="distance-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={runWeeks} margin={{ top: 12, right: 16, left: -12, bottom: 0 }}><CartesianGrid stroke="#2a3029" vertical={false} /><XAxis dataKey="week" tick={{ fill: "#aeb8a7", fontSize: 10 }} /><YAxis tick={{ fill: "#aeb8a7", fontSize: 10 }} /><Tooltip formatter={(value) => [`${value} ${distanceUnit(unitSystem)}`, "Course"]} /><Bar dataKey="distance" fill="#c6f15a" maxBarSize={40} /></BarChart></ResponsiveContainer></div> : <div className="empty-inline">Aucune course importée pour le moment. Cette analyse s’activera dès qu’une course sera synchronisée.</div>}<GarminNote>Le découpage utilise la date de départ locale lorsqu’elle existe, sinon UTC; semaines du lundi. Aucune charge d’entraînement normalisée n’est extrapolée.</GarminNote></section>
+    <PredictionsPanel predictions={predictions} loading={predictionsLoading} error={predictionsError} />
   </div>;
 }

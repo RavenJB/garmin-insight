@@ -2,7 +2,7 @@
 
 **Your personal performance lab.** — votre laboratoire personnel de performance.
 
-Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle transforme vos données Garmin locales en tendances et explications vérifiables. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La release **v0.2.0** ajoute la connexion locale à la Personal API, la synchronisation des activités et métriques, et leur stockage normalisé dans SQLite. La release **v0.3.0** ajoute l’analyse locale du tableau de bord, du sommeil, de la récupération, du vélo et du renforcement musculaire. La **v0.4.0** ajoute le coach déterministe, les corrélations et les fournisseurs IA facultatifs.
+Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle transforme vos données Garmin locales en tendances et explications vérifiables. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La release **v0.2.0** ajoute la connexion locale à la Personal API, la synchronisation des activités et métriques, et leur stockage normalisé dans SQLite. La release **v0.3.0** ajoute l’analyse locale du tableau de bord, du sommeil, de la récupération, du vélo et du renforcement musculaire. La **v0.4.0** ajoute le coach déterministe, les corrélations et les fournisseurs IA facultatifs. La **v0.5.0** ajoute les rapports, objectifs persistants, calendrier, exports et projections indicatives de course.
 
 ## Fonctionnalités de v0.1
 
@@ -25,7 +25,7 @@ Garmin Insight est une application française d’analyse sportive, pensée pour
 - Vue d’ensemble, sommeil, récupération, activités et performance alimentés par les enregistrements synchronisés localement.
 - La page Performance donne la priorité au renforcement et au vélo, avec une section course disponible même sans activité importée. Les détails absents des réponses Garmin ne sont pas reconstitués.
 - Analyses déterministes fondées sur les repères personnels, comparaisons à période équivalente, indicateurs, fenêtres d’observation et données insuffisantes explicitement signalés.
-- Les rapports, les objectifs persistants et le calendrier restent planifiés pour les versions suivantes.
+- La planification et les objectifs persistants sont disponibles en v0.5.
 
 ## v0.4 — Coach local et corrélations
 
@@ -39,6 +39,16 @@ Garmin Insight est une application française d’analyse sportive, pensée pour
 - Les réponses du fournisseur sont structurées et validées; un résumé sans ancrage factuel est remplacé par une synthèse locale. Ollama réessaie une fois si son JSON est invalide. L’IA reste facultative et le moteur déterministe continue sans elle.
 
 Le tableau de bord local permet de choisir une période (7, 30, 90, 183, 365 jours ou dates personnalisées) et la comparer à la période précédente. Les unités choisies dans les préférences sont appliquées aux distances, allures, vitesses et dénivelés. Les vues présentent les champs d’activité réellement enregistrés (durée, fréquence cardiaque, cadence, puissance, effet Garmin, calories et VO₂ max lorsque disponibles) et permettent de comparer des courses de distance proche. L’analyse de récupération compare les 7 derniers jours aux 28 jours personnels précédents; le volume des séances est un contexte séparé, car les champs importés ne fournissent pas une charge Garmin normalisée. L’analyse du sommeil compare les nuits disponibles à l’historique personnel et signale les écarts atypiques. Ces analyses descriptives ne sont pas des avis médicaux; les mesures manquantes ne sont pas complétées. La synchronisation v0.2 a été vérifiée contre la Personal API depuis une instance locale; les tests CI utilisent des réponses synthétiques et ne requièrent pas d’identifiants.
+
+## v0.5 — Planification et exports locaux
+
+- Rapports hebdomadaires sauvegardés et consultables, avec volumes de renforcement prioritaires, vélo, course, sommeil et VFC lorsque ces champs sont disponibles.
+- Objectifs persistants pour les séances de renforcement, vélo ou course, la distance de course et le sommeil. Une mesure absente est affichée comme indisponible plutôt que comme zéro. L’historique de progression est consultable.
+- Calendrier avec distinction visuelle et données séparées entre séances Garmin réalisées et séances planifiées localement.
+- Exports CSV/JSON des catégories choisies et d’une plage de dates; le CSV neutralise les valeurs pouvant être interprétées comme des formules.
+- Estimations de course indicatives selon le modèle de Riegel (exposant 1,06), sur activités de course récentes et avec des seuils de données explicités. La projection ne constitue pas une garantie de performance.
+- Données, objectifs, calendrier, rapports et exports restent sur la machine. Le rapport courant est conservé dans SQLite à sa génération.
+- La régularité du sommeil reste une cible non calculable avec les champs actuellement stockés; séries, répétitions et poids de musculation ne sont pas extrapolés des séances Garmin.
 
 ## Démarrage rapide (Windows)
 

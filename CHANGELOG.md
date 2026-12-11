@@ -1,5 +1,23 @@
 # Journal des modifications
 
+## [0.5.0] — 2026-12-11
+
+### Ajouté
+
+- Rapports hebdomadaires locaux avec volume des séances de renforcement, vélo et course, indicateurs de sommeil/VFC disponibles, évolution et limites explicites; historique sauvegardé dans SQLite.
+- Objectifs persistants pour la fréquence du renforcement, du vélo et de la course, la distance de course, le sommeil et des temps cibles indicatifs; progression hebdomadaire et historique.
+- Calendrier local séparant clairement les activités Garmin terminées des séances planifiées par l’utilisateur.
+- Export CSV et JSON, filtrable par dates et catégories, généré uniquement depuis la base locale.
+- Estimations de course 5 km, 10 km et semi-marathon basées sur le modèle de Riegel et uniquement lorsque l’historique récent est suffisant.
+- Migration Alembic `0004_reports_goals_calendar` pour les objectifs, séances planifiées et rapports.
+- Protection des exports CSV contre l’injection de formules dans un tableur.
+
+### Limites connues
+
+- Garmin ne fournit pas toujours des détails de force, séries, répétitions ou charges soulevées; l’application n’en invente pas. Les objectifs de régularité du sommeil restent indisponibles tant que l’heure de coucher et de réveil ne sont pas stockées.
+- Les prédictions sont des projections indicatives de course (formule de Riegel), pas des résultats garantis; aucune prédiction n’est calculée avec un échantillon insuffisant.
+- Les tests automatiques utilisent des données synthétiques; aucune donnée de compte n’est exportée ou transmise.
+
 ## [0.4.0] — 2026-12-11
 
 ### Ajouté

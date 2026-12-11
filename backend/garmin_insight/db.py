@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 from sqlalchemy import JSON, Boolean, Date, Float, Integer, String, create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
@@ -30,6 +30,44 @@ class AIConfiguration(Base):
     model: Mapped[str | None] = mapped_column(String(128))
     ollama_url: Mapped[str] = mapped_column(
         String(256), default="http://127.0.0.1:11434", nullable=False
+    )
+
+
+class Goal(Base):
+    __tablename__ = "goals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    target_value: Mapped[float] = mapped_column(Float, nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[str] = mapped_column(
+        String(40), default=lambda: datetime.now(UTC).isoformat(), nullable=False
+    )
+
+
+class PlannedSession(Base):
+    __tablename__ = "planned_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    planned_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    sport: Mapped[str] = mapped_column(String(16), nullable=False)
+    session_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    notes: Mapped[str | None] = mapped_column(String(1000))
+    created_at: Mapped[str] = mapped_column(
+        String(40), default=lambda: datetime.now(UTC).isoformat(), nullable=False
+    )
+
+
+class WeeklyReport(Base):
+    __tablename__ = "weekly_reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    week_start: Mapped[date] = mapped_column(Date, unique=True, index=True, nullable=False)
+    report_data: Mapped[dict] = mapped_column(JSON, nullable=False)
+    generated_at: Mapped[str] = mapped_column(
+        String(40), default=lambda: datetime.now(UTC).isoformat(), nullable=False
     )
 
 

@@ -1,11 +1,20 @@
 from concurrent.futures import Future
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy import func, inspect, select
 
 from backend.garmin_insight.config import AppSettings
-from backend.garmin_insight.db import Activity, AIConfiguration, DailyMetrics, Preferences, SyncRun
+from backend.garmin_insight.db import (
+    Activity,
+    AIConfiguration,
+    DailyMetrics,
+    Goal,
+    PlannedSession,
+    Preferences,
+    SyncRun,
+    WeeklyReport,
+)
 from backend.garmin_insight.main import create_app
 
 
@@ -63,7 +72,7 @@ def test_health_and_environment_are_local_only(tmp_path):
     with client:
         assert client.get("/api/v1/health").json() == {
             "status": "ok",
-            "version": "0.4.0",
+            "version": "0.5.0",
             "local_only": True,
         }
         environment = client.get("/api/v1/environment").json()
@@ -82,6 +91,9 @@ def test_fresh_database_is_initialized_by_alembic(tmp_path):
         assert "daily_metrics" in tables
         assert "sync_runs" in tables
         assert "ai_configuration" in tables
+        assert "goals" in tables
+        assert "planned_sessions" in tables
+        assert "weekly_reports" in tables
         assert "alembic_version" in tables
 
 
@@ -341,12 +353,28 @@ def test_data_deletion_removes_saved_preferences(tmp_path):
                     to_date=date(2026, 12, 10),
                 )
             )
+            session.add(Goal(kind="strength_sessions_week", title="Force", target_value=4))
+            session.add(
+                PlannedSession(
+                    planned_date=date(2026, 12, 12),
+                    sport="strength",
+                    session_type="strength",
+                    title="Séance locale",
+                )
+            )
+            session.add(
+                WeeklyReport(
+                    week_start=date(2026, 12, 7),
+                    report_data={"week_start": "2026-12-07"},
+                    generated_at=datetime.now(UTC).isoformat(),
+                )
+            )
             session.commit()
         response = client.delete(
             "/api/v1/data", headers={"Origin": "http://127.0.0.1:8000", "X-GI-CSRF": csrf}
         )
         assert response.status_code == 200
-        assert response.json()["deleted"] == "preferences_and_local_credentials"
+        assert response.json()["deleted"] == "all_local_records_and_credentials"
         assert client.get("/api/v1/preferences").status_code == 401
         assert app.state.garmin_credentials.get_api_key() is None
         assert app.state.ai_secret_store.get_openai_key() is None
@@ -354,6 +382,9 @@ def test_data_deletion_removes_saved_preferences(tmp_path):
             assert session.scalar(select(func.count()).select_from(Activity)) == 0
             assert session.scalar(select(func.count()).select_from(DailyMetrics)) == 0
             assert session.scalar(select(func.count()).select_from(SyncRun)) == 0
+            assert session.scalar(select(func.count()).select_from(Goal)) == 0
+            assert session.scalar(select(func.count()).select_from(PlannedSession)) == 0
+            assert session.scalar(select(func.count()).select_from(WeeklyReport)) == 0
             assert session.scalar(select(func.count()).select_from(AIConfiguration)) == 0
 
 
@@ -458,3 +489,93 @@ def test_v04_coach_and_correlations_routes_are_local_session_protected(tmp_path)
         assert daily.json()["source"] == "deterministic_engine"
         assert weekly.json()["period"] == "weekly"
         assert correlations.json()["minimum_observations"] == 8
+
+
+def test_v05_goals_calendar_reports_predictions_and_exports_are_local_and_protected(tmp_path):
+    app, client = make_client(tmp_path)
+    today = date.today()
+    with client:
+        assert client.get("/api/v1/goals").status_code == 401
+        pair = client.post(
+            "/api/v1/pair",
+            json={"code": app.state.pairing._pairing_code},
+            headers={"Origin": "http://127.0.0.1:8000"},
+        ).json()
+        headers = {"Origin": "http://127.0.0.1:8000", "X-GI-CSRF": pair["csrf_token"]}
+        with app.state.session_factory() as session:
+            session.add(
+                Activity(
+                    garmin_activity_id="strength-v05",
+                    sport_type="strength_training",
+                    name="Powerlifting",
+                    started_at_local=f"{today.isoformat()}T18:00:00",
+                    duration_s=3600,
+                    updated_at=f"{today.isoformat()}T20:00:00Z",
+                )
+            )
+            session.add(
+                DailyMetrics(
+                    calendar_date=today,
+                    sleep_duration_s=7 * 3600,
+                    updated_at=f"{today.isoformat()}T00:00:00Z",
+                )
+            )
+            session.commit()
+
+        created_goal = client.post(
+            "/api/v1/goals",
+            json={"kind": "strength_sessions_week", "title": "Musculation", "target_value": 4},
+            headers=headers,
+        )
+        assert created_goal.status_code == 201
+        goals = client.get("/api/v1/goals").json()["goals"]
+        assert goals[0]["current_value"] == 1
+        assert goals[0]["progress_percent"] == 25
+        available_types = client.get("/api/v1/goals").json()["available_types"]
+        assert any(
+            item["kind"] == "sleep_regularity" and not item["available"] for item in available_types
+        )
+
+        planned = client.post(
+            "/api/v1/calendar/planned",
+            json={
+                "planned_date": today.isoformat(),
+                "sport": "strength",
+                "session_type": "strength",
+                "title": "Bas du corps",
+            },
+            headers=headers,
+        )
+        assert planned.status_code == 201
+        calendar = client.get(f"/api/v1/calendar?from_date={today}&to_date={today}").json()
+        assert len(calendar["planned"]) == len(calendar["completed"]) == 1
+        assert calendar["planned"][0]["source"] == "planned"
+        assert calendar["completed"][0]["source"] == "garmin"
+
+        monday = today - timedelta(days=today.weekday())
+        report = client.get(f"/api/v1/reports/weekly?week_start={monday}")
+        assert report.status_code == 200
+        assert report.json()["training_volume"]["strength_sessions"] == 1
+        history = client.get("/api/v1/reports/weekly/history").json()["reports"]
+        assert history[0]["week_start"] == monday.isoformat()
+        predictions = client.get("/api/v1/performance/predictions").json()
+        assert all(item["state"] == "insufficient_data" for item in predictions["results"])
+
+        exported = client.get(
+            f"/api/v1/export?format=json&from_date={today}&to_date={today}&categories=activities,health_metrics"
+        )
+        assert exported.status_code == 200
+        assert len(exported.json()["records"]) == 2
+        csv_export = client.get(
+            f"/api/v1/export?format=csv&from_date={today}&to_date={today}&categories=activities"
+        )
+        assert csv_export.headers["content-type"].startswith("text/csv")
+        assert "strength-v05" in csv_export.text
+        assert (
+            client.post(
+                "/api/v1/goals",
+                json={"kind": "strength_sessions_week", "title": "No CSRF", "target_value": 3},
+                headers={"Origin": "http://127.0.0.1:8000"},
+            ).status_code
+            == 403
+        )

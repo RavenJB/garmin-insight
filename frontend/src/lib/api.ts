@@ -192,6 +192,48 @@ export type AISummary = {
   general_nutrition_hydration: string;
 };
 
+export type GoalKind =
+  | "strength_sessions_week" | "cycling_sessions_week" | "running_sessions_week"
+  | "running_distance_km_week" | "sleep_hours_weekly_avg" | "sleep_regularity"
+  | "race_5k_seconds" | "race_10k_seconds" | "race_half_seconds";
+export type Goal = {
+  id: number; kind: GoalKind; title: string; label: string; unit: string;
+  target_value: number; current_value: number | null; progress_percent: number | null;
+  state: "available" | "insufficient_data"; period_start: string; period_end: string;
+  active: boolean; created_at: string;
+  history: Array<{ week_start: string; value: number | null; progress_percent: number | null }>;
+};
+export type GoalType = { kind: GoalKind; label: string; unit: string; available: boolean };
+export type GoalsResponse = { goals: Goal[]; available_types: GoalType[] };
+export type CalendarEntry = {
+  id: number | string; date: string; sport: string; title: string; source: "garmin" | "planned";
+  session_type?: string; notes?: string | null; duration_s?: number | null; distance_m?: number | null;
+};
+export type CalendarResponse = {
+  from_date: string; to_date: string; completed: CalendarEntry[]; planned: CalendarEntry[];
+};
+export type WeeklyReport = {
+  report_id?: number; week_start: string; week_end: string; observed_through: string;
+  generated_at: string; recovery_state: string; recovery_confidence: string;
+  training_volume: {
+    activity_count: number; total_duration_hours: number | null; strength_sessions: number;
+    strength_duration_hours: number | null; cycling_distance_km: number | null;
+    running_distance_km: number | null; cycling_sessions: number; running_sessions: number;
+    sleep_average_hours: number | null; sleep_score_average: number | null;
+    hrv_first_ms: number | null; hrv_last_ms: number | null; hrv_change_ms: number | null;
+    hrv_observations: number; sleep_observations: number;
+  };
+  positive_developments: string[]; areas_to_watch: string[]; recommendations: string[]; limitations: string[];
+};
+export type RunningPrediction = {
+  code: "5k" | "10k" | "half_marathon"; distance_m: number;
+  state: "available" | "insufficient_data"; reason?: string; estimate_seconds?: number;
+  range_low_seconds?: number; range_high_seconds?: number; confidence?: string;
+  calculated_on?: string; activities_used?: number; longest_activity_m?: number;
+  method?: string; limitation?: string;
+};
+export type RunningPredictions = { source: string; lookback_days: number; results: RunningPrediction[] };
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { credentials: "include", ...init });
   if (!response.ok) {
@@ -219,6 +261,39 @@ export const getRecoveryAnalysis = () => request<RecoveryAnalysis>("/api/v1/garm
 export const getSleepAnalysis = () => request<SleepAnalysis>("/api/v1/garmin/analysis/sleep");
 export const getCoachSummary = (period: "daily" | "weekly") => request<CoachSummary>(`/api/v1/garmin/coach/${period}`);
 export const getCorrelations = () => request<CorrelationAnalysis>("/api/v1/garmin/analysis/correlations");
+export const getGoals = () => request<GoalsResponse>("/api/v1/goals");
+export const createGoal = (value: { kind: GoalKind; title: string; target_value: number }, csrf: string) => request<{ id: number; ok: boolean }>("/api/v1/goals", {
+  method: "POST", headers: { "Content-Type": "application/json", "X-GI-CSRF": csrf }, body: JSON.stringify(value),
+});
+export const deleteGoal = (id: number, csrf: string) => request<{ ok: boolean }>(`/api/v1/goals/${id}`, {
+  method: "DELETE", headers: { "X-GI-CSRF": csrf },
+});
+export const getCalendar = (from: string, to: string) => request<CalendarResponse>(`/api/v1/calendar?from_date=${from}&to_date=${to}`);
+export const createPlannedSession = (value: { planned_date: string; sport: string; session_type: string; title: string; notes: string }, csrf: string) => request<{ id: number; ok: boolean }>("/api/v1/calendar/planned", {
+  method: "POST", headers: { "Content-Type": "application/json", "X-GI-CSRF": csrf }, body: JSON.stringify(value),
+});
+export const deletePlannedSession = (id: number, csrf: string) => request<{ ok: boolean }>(`/api/v1/calendar/planned/${id}`, {
+  method: "DELETE", headers: { "X-GI-CSRF": csrf },
+});
+export const getWeeklyReport = (weekStart: string) => request<WeeklyReport>(`/api/v1/reports/weekly?week_start=${weekStart}`);
+export const getWeeklyReportHistory = () => request<{ reports: WeeklyReport[] }>("/api/v1/reports/weekly/history");
+export const getRunningPredictions = () => request<RunningPredictions>("/api/v1/performance/predictions");
+export async function downloadLocalExport(format: "csv" | "json", from: string, to: string, categories: string[]) {
+  const params = new URLSearchParams({ format, from_date: from, to_date: to, categories: categories.join(",") });
+  const response = await fetch(`/api/v1/export?${params}`, { credentials: "include" });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.detail ?? `Erreur locale (${response.status})`);
+  }
+  const blob = await response.blob();
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `garmin-insight.${format}`;
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
 export const getAIConfiguration = () => request<AIConfiguration>("/api/v1/ai/config");
 export const getAIModels = (csrf: string) => request<{ provider: "openai" | "ollama"; models: string[] }>("/api/v1/ai/models", {
   method: "POST",

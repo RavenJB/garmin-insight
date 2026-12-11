@@ -252,6 +252,36 @@ a { color: inherit; text-decoration-color: #839077; text-underline-offset: 3px; 
 .ai-storage-note { display: flex; align-items: center; gap: 7px; color: #aeb8a7; font-size: 10px; }
 .button-row { display: flex; gap: 8px; }
 .correlation-labels { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: #c4cfb9; font-size: 10px; }
+.planning-form { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); align-items: end; gap: 12px; margin-top: 15px; }
+.planning-form label,.export-controls label { display: grid; gap: 6px; color: #c7d0bf; font-size: 10px; }
+.planning-form input,.planning-form select,.export-controls input { width: 100%; min-width: 0; border: 1px solid #394135; border-radius: 5px; background: #10130f; padding: 9px 10px; color: #e4eadf; font: inherit; }
+.planning-form small { color: #939d8c; font-size: 9px; }
+.planning-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; margin: 18px 0; }
+.planning-grid h3,.activity-panel > h3 { margin: 0 0 8px; color: #e0e8d9; font-size: 12px; font-weight: 500; }
+.planning-grid ul,.activity-panel > ul { margin: 0 0 14px; padding-left: 18px; color: #bac4b3; font-size: 11px; line-height: 1.7; }
+.planning-note { display: block; margin-top: 10px; color: #9da795; font-size: 9px; line-height: 1.5; }
+.week-history { display: flex; flex-wrap: wrap; gap: 7px; }
+.week-history button { border: 1px solid #353d32; border-radius: 5px; padding: 7px 10px; color: #bac4b3; background: #151914; font-size: 10px; cursor: pointer; }
+.week-history button.selected { border-color: #91ac5a; color: #d7edaa; background: #1d2518; }
+.export-controls { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 15px; }
+.export-controls input { width: 160px; }
+.export-categories { margin: 14px 0; }
+.goal-card { padding: 17px 19px; }
+.goal-card .panel-heading h2 { margin: 5px 0 0; font-size: 15px; }
+.goal-progress-line { display: flex; align-items: baseline; gap: 8px; margin-top: 15px; color: #aeb9a7; font-size: 11px; }
+.goal-progress-line b { color: #e6efd9; font-size: 20px; font-weight: 500; }
+.goal-progress-line strong { margin-left: auto; color: #d5ef9e; font: 14px "IBM Plex Mono",monospace; }
+.calendar-days { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 8px; }
+.calendar-day { min-height: 135px; padding: 12px; }
+.calendar-entry { position: relative; display: grid; gap: 4px; margin-top: 10px; border-left: 2px solid #86a853; padding: 7px 6px 7px 8px; background: #1b2117; }
+.calendar-entry.completed { border-color: #8db4d9; background: #171d21; }
+.calendar-entry b { color: #e0e8d9; font-size: 10px; font-weight: 500; }
+.calendar-entry small { color: #a7b09f; font-size: 9px; }
+.calendar-entry button { justify-self: end; min-height: 24px; padding: 4px; }
+.prediction-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; margin: 15px 0; }
+.prediction-card { display: grid; gap: 8px; border: 1px solid #333b30; border-radius: 6px; padding: 13px; background: #141812; }
+.prediction-card > b { color: #e5eddc; font: 21px "IBM Plex Mono",monospace; }
+.prediction-card > small { color: #a8b29f; font-size: 9px; line-height: 1.45; }
 .calendar-panel { padding-bottom: 12px; }
 .calendar-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); margin-top: 17px; border-top: 1px solid #30372e; border-left: 1px solid #30372e; }
 .weekday { padding: 8px 10px; border-right: 1px solid #30372e; border-bottom: 1px solid #30372e; color: #aab4a6; font-size: 9px; }
@@ -490,4 +520,16 @@ a { color: inherit; text-decoration-color: #839077; text-underline-offset: 3px; 
   .wizard-main { padding-right: 13px; padding-left: 13px; }
   .wizard-progress { margin-right: -13px; margin-left: -13px; }
   .wizard-actions .button { padding-right: 10px; padding-left: 10px; font-size: 10px; }
+  .planning-form { grid-template-columns: 1fr; }
+  .calendar-days { grid-template-columns: 1fr; }
+}
+@media (max-width: 780px) {
+  .planning-form { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .planning-grid { grid-template-columns: 1fr; }
+  .calendar-days { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .prediction-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 380px) {
+  .planning-form { grid-template-columns: 1fr; }
+  .calendar-days { grid-template-columns: 1fr; }
 }

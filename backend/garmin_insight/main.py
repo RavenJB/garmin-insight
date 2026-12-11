@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import json
 import logging
 import secrets
 import sys
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from alembic import command
 from alembic.config import Config
@@ -14,7 +16,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Res
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import BaseModel, Field, SecretStr, model_validator
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -33,8 +35,11 @@ from .db import (
     Activity,
     AIConfiguration,
     DailyMetrics,
+    Goal,
+    PlannedSession,
     Preferences,
     SyncRun,
+    WeeklyReport,
     get_preferences,
     make_engine,
     make_session_factory,
@@ -44,6 +49,13 @@ from .garmin import (
     GarminAuthenticationError,
     GarminCredentialStore,
     GarminService,
+)
+from .planning import (
+    GOAL_TYPES,
+    build_weekly_report,
+    calculate_goal_progress,
+    encode_csv,
+    predict_running_performances,
 )
 from .security import SESSION_COOKIE, PairingManager
 from .sync import (
@@ -91,6 +103,48 @@ class AIAnalysisInput(BaseModel):
     confirm_external: bool = False
 
 
+GoalKind = Literal[
+    "strength_sessions_week",
+    "cycling_sessions_week",
+    "running_sessions_week",
+    "running_distance_km_week",
+    "sleep_hours_weekly_avg",
+    "sleep_regularity",
+    "race_5k_seconds",
+    "race_10k_seconds",
+    "race_half_seconds",
+]
+
+
+class GoalInput(BaseModel):
+    kind: GoalKind
+    title: str = Field(min_length=1, max_length=120)
+    target_value: float = Field(gt=0, le=100_000)
+    active: bool = True
+
+
+class PlannedSessionInput(BaseModel):
+    planned_date: date
+    sport: Literal["strength", "cycling", "running", "recovery"]
+    session_type: Literal["strength", "cycling", "easy_run", "intervals", "long_run", "recovery"]
+    title: str = Field(min_length=1, max_length=120)
+    notes: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def validate_sport_type(self):
+        expected = {
+            "strength": "strength",
+            "cycling": "cycling",
+            "easy_run": "running",
+            "intervals": "running",
+            "long_run": "running",
+            "recovery": "recovery",
+        }[self.session_type]
+        if self.sport != expected:
+            raise ValueError("Le type de séance ne correspond pas au sport sélectionné.")
+        return self
+
+
 def _session_dependency(request: Request) -> Session:
     factory = request.app.state.session_factory
     with factory() as session:
@@ -105,6 +159,68 @@ def _authenticated(request: Request) -> tuple[str, str]:
             status_code=401, detail="Session locale expirée. Reconnectez l’application."
         )
     return session_id, browser_session.csrf_token
+
+
+def _local_today(session: Session) -> date:
+    preferences = get_preferences(session)
+    try:
+        return datetime.now(ZoneInfo(preferences.timezone)).date()
+    except (ZoneInfoNotFoundError, ValueError):
+        return date.today()
+
+
+def _require_csrf(request: Request, csrf: str | None) -> None:
+    _, expected = _authenticated(request)
+    if not csrf or not secrets.compare_digest(csrf, expected):
+        raise HTTPException(status_code=403, detail="Jeton CSRF invalide")
+
+
+def _goal_history(
+    goal: Goal,
+    metrics: list[DailyMetrics],
+    activities: list[Activity],
+    *,
+    today: date,
+    predictions: list[dict],
+    sync_runs: list[SyncRun],
+) -> list[dict]:
+    if goal.kind.startswith("race_") or goal.kind == "sleep_regularity":
+        return []
+    try:
+        created = date.fromisoformat(goal.created_at[:10])
+    except (TypeError, ValueError):
+        created = today
+    current_monday = today - timedelta(days=today.weekday())
+    history = []
+    for offset in range(11, -1, -1):
+        start = current_monday - timedelta(days=7 * offset)
+        end = min(start + timedelta(days=6), today)
+        if end < created:
+            continue
+        progress = calculate_goal_progress(
+            goal.kind,
+            goal.target_value,
+            metrics,
+            activities,
+            today=end,
+            predictions=predictions,
+            activity_data_available=_activity_coverage(sync_runs, start, end),
+        )
+        history.append(
+            {
+                "week_start": start.isoformat(),
+                "value": progress["current_value"],
+                "progress_percent": progress["progress_percent"],
+            }
+        )
+    return history
+
+
+def _activity_coverage(sync_runs: list[SyncRun], start: date, end: date) -> bool:
+    return any(
+        run.status == "success" and run.from_date <= start and run.to_date >= end
+        for run in sync_runs
+    )
 
 
 def create_app(
@@ -150,7 +266,7 @@ def create_app(
 
     app = FastAPI(
         title="Garmin Insight",
-        version="0.4.0",
+        version="0.5.0",
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
@@ -205,7 +321,7 @@ def create_app(
 
     @app.get("/api/v1/health")
     def health():
-        return {"status": "ok", "version": "0.4.0", "local_only": True}
+        return {"status": "ok", "version": "0.5.0", "local_only": True}
 
     @app.get("/api/v1/environment")
     def environment(request: Request):
@@ -482,6 +598,360 @@ def create_app(
         activities = session.query(Activity).all()
         return compute_correlations(metrics, activities)
 
+    @app.get("/api/v1/reports/weekly")
+    def read_weekly_report(
+        request: Request,
+        week_start: date | None = Query(default=None),
+        session: Session = Depends(_session_dependency),
+    ):
+        _authenticated(request)
+        today = _local_today(session)
+        start = week_start or today - timedelta(days=today.weekday())
+        if start.weekday() != 0:
+            raise HTTPException(status_code=422, detail="La semaine doit commencer un lundi.")
+        if start > today:
+            raise HTTPException(status_code=422, detail="La semaine demandée est dans le futur.")
+        metrics = session.query(DailyMetrics).order_by(DailyMetrics.calendar_date.asc()).all()
+        activities = session.query(Activity).all()
+        report = build_weekly_report(metrics, activities, start, today=today)
+        saved = session.query(WeeklyReport).filter(WeeklyReport.week_start == start).one_or_none()
+        if saved is None:
+            saved = WeeklyReport(week_start=start, report_data=report)
+            session.add(saved)
+        else:
+            saved.report_data = report
+            saved.generated_at = report["generated_at"]
+        session.commit()
+        report["report_id"] = saved.id
+        return report
+
+    @app.get("/api/v1/reports/weekly/history")
+    def read_weekly_report_history(
+        request: Request,
+        limit: int = Query(default=52, ge=1, le=104),
+        session: Session = Depends(_session_dependency),
+    ):
+        _authenticated(request)
+        rows = (
+            session.query(WeeklyReport).order_by(WeeklyReport.week_start.desc()).limit(limit).all()
+        )
+        return {"reports": [{**row.report_data, "report_id": row.id} for row in rows]}
+
+    @app.get("/api/v1/goals")
+    def read_goals(request: Request, session: Session = Depends(_session_dependency)):
+        _authenticated(request)
+        today = _local_today(session)
+        metrics = session.query(DailyMetrics).all()
+        activities = session.query(Activity).all()
+        sync_runs = session.query(SyncRun).all()
+        predictions = predict_running_performances(activities, today=today)["results"]
+        rows = session.query(Goal).order_by(Goal.created_at.asc(), Goal.id.asc()).all()
+        return {
+            "goals": [
+                {
+                    "id": goal.id,
+                    "kind": goal.kind,
+                    "title": goal.title,
+                    "target_value": goal.target_value,
+                    "active": goal.active,
+                    "created_at": goal.created_at,
+                    "label": GOAL_TYPES[goal.kind][0],
+                    "unit": GOAL_TYPES[goal.kind][1],
+                    "history": _goal_history(
+                        goal,
+                        metrics,
+                        activities,
+                        today=today,
+                        predictions=predictions,
+                        sync_runs=sync_runs,
+                    ),
+                    **calculate_goal_progress(
+                        goal.kind,
+                        goal.target_value,
+                        metrics,
+                        activities,
+                        today=today,
+                        predictions=predictions,
+                        activity_data_available=_activity_coverage(
+                            sync_runs, today - timedelta(days=today.weekday()), today
+                        ),
+                    ),
+                }
+                for goal in rows
+            ],
+            "available_types": [
+                {"kind": kind, "label": details[0], "unit": details[1], "available": details[2]}
+                for kind, details in GOAL_TYPES.items()
+            ],
+        }
+
+    @app.post("/api/v1/goals", status_code=201)
+    def create_goal(
+        body: GoalInput,
+        request: Request,
+        csrf: Annotated[str | None, Header(alias="X-GI-CSRF")] = None,
+        session: Session = Depends(_session_dependency),
+    ):
+        _require_csrf(request, csrf)
+        goal = Goal(
+            kind=body.kind,
+            title=body.title.strip(),
+            target_value=body.target_value,
+            active=body.active,
+        )
+        session.add(goal)
+        session.commit()
+        session.refresh(goal)
+        return {"id": goal.id, "ok": True}
+
+    @app.put("/api/v1/goals/{goal_id}")
+    def update_goal(
+        goal_id: int,
+        body: GoalInput,
+        request: Request,
+        csrf: Annotated[str | None, Header(alias="X-GI-CSRF")] = None,
+        session: Session = Depends(_session_dependency),
+    ):
+        _require_csrf(request, csrf)
+        goal = session.get(Goal, goal_id)
+        if goal is None:
+            raise HTTPException(status_code=404, detail="Objectif introuvable.")
+        goal.kind = body.kind
+        goal.title = body.title.strip()
+        goal.target_value = body.target_value
+        goal.active = body.active
+        session.commit()
+        return {"ok": True}
+
+    @app.delete("/api/v1/goals/{goal_id}")
+    def delete_goal(
+        goal_id: int,
+        request: Request,
+        csrf: Annotated[str | None, Header(alias="X-GI-CSRF")] = None,
+        session: Session = Depends(_session_dependency),
+    ):
+        _require_csrf(request, csrf)
+        goal = session.get(Goal, goal_id)
+        if goal is None:
+            raise HTTPException(status_code=404, detail="Objectif introuvable.")
+        session.delete(goal)
+        session.commit()
+        return {"ok": True}
+
+    @app.get("/api/v1/calendar")
+    def read_calendar(
+        request: Request,
+        from_date: date | None = Query(default=None),
+        to_date: date | None = Query(default=None),
+        session: Session = Depends(_session_dependency),
+    ):
+        _authenticated(request)
+        today = _local_today(session)
+        start = from_date or today - timedelta(days=today.weekday())
+        end = to_date or start + timedelta(days=6)
+        if start > end or (end - start).days > 92:
+            raise HTTPException(
+                status_code=422, detail="Choisissez une période valide de 93 jours maximum."
+            )
+        planned = (
+            session.query(PlannedSession)
+            .filter(PlannedSession.planned_date >= start, PlannedSession.planned_date <= end)
+            .order_by(PlannedSession.planned_date.asc(), PlannedSession.id.asc())
+            .all()
+        )
+        activities = session.query(Activity).all()
+        completed = []
+        for item in activities:
+            started = item.started_at_local or item.started_at_utc
+            day = date.fromisoformat(started[:10]) if started else None
+            if day is not None and start <= day <= end:
+                completed.append(
+                    {
+                        "id": item.garmin_activity_id,
+                        "date": day.isoformat(),
+                        "sport": item.sport_type or "autre",
+                        "title": item.name or "Activité Garmin",
+                        "duration_s": item.duration_s,
+                        "distance_m": item.distance_m,
+                        "source": "garmin",
+                    }
+                )
+        return {
+            "from_date": start.isoformat(),
+            "to_date": end.isoformat(),
+            "completed": sorted(completed, key=lambda value: value["date"]),
+            "planned": [
+                {
+                    "id": item.id,
+                    "date": item.planned_date.isoformat(),
+                    "sport": item.sport,
+                    "session_type": item.session_type,
+                    "title": item.title,
+                    "notes": item.notes,
+                    "source": "planned",
+                }
+                for item in planned
+            ],
+        }
+
+    @app.post("/api/v1/calendar/planned", status_code=201)
+    def create_planned_session(
+        body: PlannedSessionInput,
+        request: Request,
+        csrf: Annotated[str | None, Header(alias="X-GI-CSRF")] = None,
+        session: Session = Depends(_session_dependency),
+    ):
+        _require_csrf(request, csrf)
+        value = PlannedSession(**body.model_dump())
+        session.add(value)
+        session.commit()
+        session.refresh(value)
+        return {"id": value.id, "ok": True}
+
+    @app.delete("/api/v1/calendar/planned/{session_id}")
+    def delete_planned_session(
+        session_id: int,
+        request: Request,
+        csrf: Annotated[str | None, Header(alias="X-GI-CSRF")] = None,
+        session: Session = Depends(_session_dependency),
+    ):
+        _require_csrf(request, csrf)
+        value = session.get(PlannedSession, session_id)
+        if value is None:
+            raise HTTPException(status_code=404, detail="Séance planifiée introuvable.")
+        session.delete(value)
+        session.commit()
+        return {"ok": True}
+
+    @app.get("/api/v1/performance/predictions")
+    def read_performance_predictions(
+        request: Request, session: Session = Depends(_session_dependency)
+    ):
+        _authenticated(request)
+        today = _local_today(session)
+        activities = session.query(Activity).all()
+        return predict_running_performances(activities, today=today)
+
+    @app.get("/api/v1/export")
+    def export_local_data(
+        request: Request,
+        format: Literal["csv", "json"] = Query(default="json"),
+        from_date: date | None = Query(default=None),
+        to_date: date | None = Query(default=None),
+        categories: str = Query(default="activities,health_metrics"),
+        session: Session = Depends(_session_dependency),
+    ):
+        _authenticated(request)
+        today = _local_today(session)
+        start = from_date or today - timedelta(days=364)
+        end = to_date or today
+        if start > end or (end - start).days > 3650:
+            raise HTTPException(
+                status_code=422, detail="Choisissez une période valide de 10 ans maximum."
+            )
+        selected = {value.strip() for value in categories.split(",") if value.strip()}
+        allowed = {"activities", "health_metrics", "goals", "planned_sessions", "reports"}
+        if not selected or not selected <= allowed:
+            raise HTTPException(status_code=422, detail="Catégories d’export invalides.")
+        rows: list[dict] = []
+        if "activities" in selected:
+            for item in session.query(Activity).all():
+                started = item.started_at_local or item.started_at_utc
+                day = date.fromisoformat(started[:10]) if started else None
+                if day is not None and start <= day <= end:
+                    rows.append(
+                        {
+                            "type": "activity",
+                            **{
+                                key: getattr(item, key)
+                                for key in Activity.__table__.columns.keys()
+                                if key != "id"
+                            },
+                        }
+                    )
+        if "health_metrics" in selected:
+            for item in (
+                session.query(DailyMetrics)
+                .filter(DailyMetrics.calendar_date >= start, DailyMetrics.calendar_date <= end)
+                .all()
+            ):
+                rows.append(
+                    {
+                        "type": "health_metrics",
+                        **{
+                            key: getattr(item, key)
+                            for key in DailyMetrics.__table__.columns.keys()
+                            if key != "id"
+                        },
+                    }
+                )
+        if "goals" in selected:
+            for item in session.query(Goal).all():
+                rows.append(
+                    {
+                        "type": "goal",
+                        **{key: getattr(item, key) for key in Goal.__table__.columns.keys()},
+                    }
+                )
+        if "planned_sessions" in selected:
+            for item in (
+                session.query(PlannedSession)
+                .filter(PlannedSession.planned_date >= start, PlannedSession.planned_date <= end)
+                .all()
+            ):
+                rows.append(
+                    {
+                        "type": "planned_session",
+                        **{
+                            key: getattr(item, key)
+                            for key in PlannedSession.__table__.columns.keys()
+                        },
+                    }
+                )
+        if "reports" in selected:
+            for item in (
+                session.query(WeeklyReport)
+                .filter(WeeklyReport.week_start >= start, WeeklyReport.week_start <= end)
+                .all()
+            ):
+                rows.append(
+                    {
+                        "type": "weekly_report",
+                        "week_start": item.week_start,
+                        "report_data": item.report_data,
+                        "generated_at": item.generated_at,
+                    }
+                )
+        export = {
+            "from_date": start.isoformat(),
+            "to_date": end.isoformat(),
+            "categories": sorted(selected),
+            "records": rows,
+        }
+        if format == "json":
+            filename = f"garmin-insight-{start}-{end}.json"
+            return Response(
+                content=json.dumps(export, ensure_ascii=False, default=str),
+                media_type="application/json; charset=utf-8",
+                headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            )
+        flattened = [
+            {
+                key: value
+                if not isinstance(value, (dict, list))
+                else json.dumps(value, ensure_ascii=False, default=str)
+                for key, value in row.items()
+            }
+            for row in rows
+        ]
+        return Response(
+            content=encode_csv(flattened),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="garmin-insight-{start}-{end}.csv"'
+            },
+        )
+
     @app.get("/api/v1/ai/config")
     def read_ai_config(request: Request, session: Session = Depends(_session_dependency)):
         _authenticated(request)
@@ -689,11 +1159,14 @@ def create_app(
             session.query(Activity).delete(synchronize_session=False)
             session.query(DailyMetrics).delete(synchronize_session=False)
             session.query(SyncRun).delete(synchronize_session=False)
+            session.query(Goal).delete(synchronize_session=False)
+            session.query(PlannedSession).delete(synchronize_session=False)
+            session.query(WeeklyReport).delete(synchronize_session=False)
             session.query(Preferences).delete()
             session.query(AIConfiguration).delete()
             session.commit()
         response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="strict")
-        return {"ok": True, "deleted": "preferences_and_local_credentials"}
+        return {"ok": True, "deleted": "all_local_records_and_credentials"}
 
     frontend_index = Path(__file__).parents[2] / "frontend" / "dist" / "index.html"
 
