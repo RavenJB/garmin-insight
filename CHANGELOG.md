@@ -1,5 +1,25 @@
 # Journal des modifications
 
+## [0.7.0] — 2026-12-11
+
+### Ajouté
+
+- Smoke test de démarrage réel FastAPI + Vite avec migration sur SQLite temporaire et vérification des frontières Host/Origin/session/démo.
+- Lancement Windows démarre Vite via Node directement, avec port strict, afin de garder le processus serveur lié au cycle de vie du script.
+- Tests ciblés sur l’expiration des codes de jumelage et sessions, l’origine Vite limitée à la boucle locale et les prévols CORS avec demande PNA.
+- Audit automatisé des dépendances Python et frontend sur les PR, push et exécution hebdomadaire.
+- Revue de sécurité documentée avec périmètre, contrôles vérifiés et limites clairement indiquées.
+
+### Durcissement
+
+- `GARMIN_INSIGHT_DEV_ORIGIN` rejette désormais les domaines distants, les URLs ambiguës et les ports implicites.
+- L’application ne répond pas avec `Access-Control-Allow-Private-Network`.
+
+### Limites connues
+
+- La revue ne remplace pas un test d’intrusion indépendant; le smoke test n’utilise ni compte Garmin ni données personnelles.
+- La démo GitHub Pages reste statique et synthétique; les navigateurs peuvent bloquer sa connexion à localhost selon leurs règles PNA et de contexte sécurisé.
+
 ## [0.6.0] — 2026-12-11
 
 ### Ajouté

@@ -18,8 +18,9 @@ if ($frontendListener) {
     }
     Write-Host 'Interface Vite déjà active : http://127.0.0.1:5173'
 } else {
-    $npm = (Get-Command npm -ErrorAction Stop).Source
-    $viteProcess = Start-Process -FilePath $npm -ArgumentList @('run', 'dev', '--', '--host', '127.0.0.1') -WorkingDirectory (Join-Path $repoRoot 'frontend') -WindowStyle Hidden -PassThru
+    $node = (Get-Command node.exe -ErrorAction Stop).Source
+    $viteEntry = Join-Path $frontendModules 'vite/bin/vite.js'
+    $viteProcess = Start-Process -FilePath $node -ArgumentList @($viteEntry, '--host', '127.0.0.1', '--port', '5173', '--strictPort') -WorkingDirectory (Join-Path $repoRoot 'frontend') -WindowStyle Hidden -PassThru
     Start-Sleep -Milliseconds 800
     if ($viteProcess.HasExited) { throw 'Vite ne démarre pas. Vérifiez npm et les dépendances frontend.' }
     Write-Host 'Interface : http://127.0.0.1:5173'

@@ -2,7 +2,7 @@
 
 **Your personal performance lab.** — votre laboratoire personnel de performance.
 
-Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle transforme vos données Garmin locales en tendances et explications vérifiables. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La release **v0.2.0** ajoute la connexion locale à la Personal API, la synchronisation des activités et métriques, et leur stockage normalisé dans SQLite. La release **v0.3.0** ajoute l’analyse locale du tableau de bord, du sommeil, de la récupération, du vélo et du renforcement musculaire. La **v0.4.0** ajoute le coach déterministe, les corrélations et les fournisseurs IA facultatifs. La **v0.5.0** ajoute les rapports, objectifs persistants, calendrier, exports et projections indicatives de course. La **v0.6.0** fiabilise l’installation multiplateforme et la démo publique.
+Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle transforme vos données Garmin locales en tendances et explications vérifiables. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La release **v0.2.0** ajoute la connexion locale à la Personal API, la synchronisation des activités et métriques, et leur stockage normalisé dans SQLite. La release **v0.3.0** ajoute l’analyse locale du tableau de bord, du sommeil, de la récupération, du vélo et du renforcement musculaire. La **v0.4.0** ajoute le coach déterministe, les corrélations et les fournisseurs IA facultatifs. La **v0.5.0** ajoute les rapports, objectifs persistants, calendrier, exports et projections indicatives de course. La **v0.6.0** fiabilise l’installation multiplateforme et la démo publique. La **v0.7.0** ajoute des tests de sécurité ciblés, un démarrage local vérifié et des audits de dépendances en CI.
 
 ## Fonctionnalités de v0.1
 
@@ -56,6 +56,14 @@ Le tableau de bord local permet de choisir une période (7, 30, 90, 183, 365 jou
 - Le démarrage Windows évite un second backend sur le même port, reconnaît l’instance Vite du projet et arrête le frontend lancé quand le backend s’arrête.
 - GitHub Pages lance aussi les tests frontend avant le déploiement; la CI vérifie la syntaxe des scripts shell.
 - La politique de sécurité décrit le fonctionnement v0.6 et les canaux de signalement adaptés au dépôt public.
+
+## v0.7 — Vérifications de sécurité et démarrage local
+
+- L’origine de développement Vite est validée comme une origine HTTP explicite de boucle locale; les hôtes distants, chemins, identifiants intégrés et paramètres sont refusés.
+- Tests ciblés sur l’expiration et l’usage unique du jumelage, les sessions, la validation de configuration et les prévols CORS/PNA. Le backend ne donne pas l’autorisation Private Network Access; le prévol est refusé.
+- Le smoke test démarre FastAPI avec une base éphémère, applique les migrations, lance Vite et vérifie health, configuration, démo et refus de requêtes non autorisées. Les journaux du backend sont supprimés pour ne pas exposer le code de jumelage.
+- GitHub Actions exécute ce smoke test et audite les dépendances Python et frontend sur les changements et chaque semaine.
+- Le périmètre et les limites de la revue sécurité sont consignés dans `docs/audit-securite-v0.7.md`.
 
 ## Démarrage rapide (Windows)
 

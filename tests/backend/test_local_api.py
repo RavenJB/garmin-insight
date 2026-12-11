@@ -72,7 +72,7 @@ def test_health_and_environment_are_local_only(tmp_path):
     with client:
         assert client.get("/api/v1/health").json() == {
             "status": "ok",
-            "version": "0.6.0",
+            "version": "0.7.0",
             "local_only": True,
         }
         environment = client.get("/api/v1/environment").json()
@@ -206,6 +206,39 @@ def test_rejects_untrusted_origin_and_host(tmp_path):
             == 403
         )
         assert client.get("/api/v1/health", headers={"Host": "garmin.localhost"}).status_code == 421
+        preflight = client.options(
+            "/api/v1/preferences",
+            headers={
+                "Origin": "https://attacker.example",
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Private-Network": "true",
+            },
+        )
+        assert preflight.status_code == 400
+        assert "access-control-allow-origin" not in preflight.headers
+        assert "access-control-allow-private-network" not in preflight.headers
+
+
+def test_allowed_development_origin_never_grants_private_network_access(tmp_path):
+    settings = AppSettings(data_dir=tmp_path, dev_origin="http://127.0.0.1:5173")
+    app = create_app(
+        settings,
+        migrate=False,
+        credential_store=MemoryCredentialStore(),
+        ai_secret_store=MemoryAISecretStore(),
+    )
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+        preflight = client.options(
+            "/api/v1/preferences",
+            headers={
+                "Origin": "http://127.0.0.1:5173",
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Private-Network": "true",
+            },
+        )
+        assert preflight.status_code == 400
+        assert preflight.headers["access-control-allow-origin"] == "http://127.0.0.1:5173"
+        assert "access-control-allow-private-network" not in preflight.headers
 
 
 def test_ai_config_is_local_csrf_protected_and_never_returns_the_key(tmp_path):

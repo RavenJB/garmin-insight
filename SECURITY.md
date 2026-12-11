@@ -14,4 +14,12 @@ Les clés Garmin et OpenAI restent dans le coffre-fort du système. Les préfér
 
 OpenAI ne reçoit des indicateurs de période qu’après consentement explicite pour la demande concernée. Ollama est limité à une adresse locale. GitHub Pages sert une démonstration synthétique et ne doit pas être utilisé pour accéder à l’instance locale.
 
+La configuration `GARMIN_INSIGHT_DEV_ORIGIN` est réservée à l’interface de développement et n’accepte qu’une URL HTTP explicite sur `localhost`, `127.0.0.0/8` ou `::1`. Le backend n’accorde pas l’en-tête `Access-Control-Allow-Private-Network`; le middleware CORS rejette le prévol PNA observé en test. Une autorisation de navigateur ne doit pas être contournée.
+
+## Vérifications de la v0.7
+
+La CI teste notamment l’expiration du jumelage et des sessions, l’origine de développement, des prévols CORS/PNA, ainsi que le démarrage de FastAPI et Vite avec une base de test temporaire. Elle audite aussi les dépendances Python et les dépendances de production npm. Le rapport de périmètre est dans [`docs/audit-securite-v0.7.md`](docs/audit-securite-v0.7.md).
+
+Ces contrôles ne constituent pas un test d’intrusion indépendant. Ils n’évaluent pas les vulnérabilités du système d’exploitation, du navigateur, du trousseau de mots de passe, du service Garmin ou d’Ollama; aucun compte réel n’est utilisé par la suite automatisée.
+
 Avant de signaler un problème, retirez les clés, codes de jumelage, cookies, activités et identifiants de vos journaux et captures d’écran. N’ajoutez jamais ces éléments au dépôt.

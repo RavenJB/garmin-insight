@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field, SecretStr, model_validator
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from . import __version__
 from .ai import (
     AIError,
     AIResult,
@@ -266,7 +267,7 @@ def create_app(
 
     app = FastAPI(
         title="Garmin Insight",
-        version="0.6.0",
+        version=__version__,
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
@@ -321,7 +322,7 @@ def create_app(
 
     @app.get("/api/v1/health")
     def health():
-        return {"status": "ok", "version": "0.6.0", "local_only": True}
+        return {"status": "ok", "version": __version__, "local_only": True}
 
     @app.get("/api/v1/environment")
     def environment(request: Request):
