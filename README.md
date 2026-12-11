@@ -2,7 +2,7 @@
 
 **Your personal performance lab.** — votre laboratoire personnel de performance.
 
-Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle vise à transformer vos données Garmin en tendances et explications faciles à vérifier. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La release **v0.2.0** ajoute la connexion locale à la Personal API, la synchronisation des activités et métriques, et leur stockage normalisé dans SQLite. La release **v0.3.0** ajoute l’analyse locale du tableau de bord, du sommeil, de la récupération, de la course, du vélo et du renforcement musculaire.
+Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle transforme vos données Garmin locales en tendances et explications vérifiables. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La release **v0.2.0** ajoute la connexion locale à la Personal API, la synchronisation des activités et métriques, et leur stockage normalisé dans SQLite. La release **v0.3.0** ajoute l’analyse locale du tableau de bord, du sommeil, de la récupération, du vélo et du renforcement musculaire. La **v0.4.0** ajoute le coach déterministe, les corrélations et les fournisseurs IA facultatifs.
 
 ## Fonctionnalités de v0.1
 
@@ -25,7 +25,18 @@ Garmin Insight est une application française d’analyse sportive, pensée pour
 - Vue d’ensemble, sommeil, récupération, activités et performance alimentés par les enregistrements synchronisés localement.
 - La page Performance donne la priorité au renforcement et au vélo, avec une section course disponible même sans activité importée. Les détails absents des réponses Garmin ne sont pas reconstitués.
 - Analyses déterministes fondées sur les repères personnels, comparaisons à période équivalente, indicateurs, fenêtres d’observation et données insuffisantes explicitement signalés.
-- Les corrélations, le coach IA, les rapports, les objectifs persistants et le calendrier restent des écrans de démonstration planifiés pour les versions suivantes.
+- Les rapports, les objectifs persistants et le calendrier restent planifiés pour les versions suivantes.
+
+## v0.4 — Coach local et corrélations
+
+- Pages locales **Coach** et **Corrélations**, avec le renforcement/powerlifting mis en avant, le vélo en complément et la course conservée comme catégorie facultative.
+- Synthèses déterministes du dernier jour disponible ou des sept derniers jours calendaires, avec comparaison aux références personnelles disponibles, observations et limites visibles.
+- Corrélations Pearson et Spearman sur les paires exactes disponibles. Les coefficients sont masqués sous huit observations; ces associations restent exploratoires et ne démontrent pas de causalité.
+- Les données de ces analyses restent dans SQLite et aucun fournisseur externe n’est appelé.
+- Fournisseurs OpenAI et Ollama derrière l’abstraction `AIProvider`, configuration du modèle dans Réglages, clé OpenAI dans le coffre-fort du système et modèles Ollama locaux découverts sur localhost; les modèles Ollama Cloud sont exclus.
+- Une confirmation distincte est requise pour chaque synthèse OpenAI. Seuls les indicateurs résumés de la période sélectionnée sont transmis; la clé et l’historique brut ne le sont pas. Ollama est limité aux adresses locales.
+- Le résumé et les conseils généraux de nutrition/hydratation sont générés. Les observations chiffrées et la suggestion d’entraînement affichées avec le coach IA sont recalculées depuis les mesures locales et les règles déterministes; le modèle ne peut pas les remplacer par des valeurs ou recommandations inventées.
+- Les réponses du fournisseur sont structurées et validées; un résumé sans ancrage factuel est remplacé par une synthèse locale. Ollama réessaie une fois si son JSON est invalide. L’IA reste facultative et le moteur déterministe continue sans elle.
 
 Le tableau de bord local permet de choisir une période (7, 30, 90, 183, 365 jours ou dates personnalisées) et la comparer à la période précédente. Les unités choisies dans les préférences sont appliquées aux distances, allures, vitesses et dénivelés. Les vues présentent les champs d’activité réellement enregistrés (durée, fréquence cardiaque, cadence, puissance, effet Garmin, calories et VO₂ max lorsque disponibles) et permettent de comparer des courses de distance proche. L’analyse de récupération compare les 7 derniers jours aux 28 jours personnels précédents; le volume des séances est un contexte séparé, car les champs importés ne fournissent pas une charge Garmin normalisée. L’analyse du sommeil compare les nuits disponibles à l’historique personnel et signale les écarts atypiques. Ces analyses descriptives ne sont pas des avis médicaux; les mesures manquantes ne sont pas complétées. La synchronisation v0.2 a été vérifiée contre la Personal API depuis une instance locale; les tests CI utilisent des réponses synthétiques et ne requièrent pas d’identifiants.
 
@@ -65,7 +76,8 @@ python -m uvicorn backend.garmin_insight.main:app --host 127.0.0.1 --port 8000
 
 - L’API locale écoute sur l’interface de boucle locale. Ne la publiez pas sur un réseau.
 - La démo utilise un jeu synthétique fixe et ne l’écrit pas dans SQLite.
-- v0.1 ne demande ni ne stocke de clé Garmin ou IA. Le jumelage est un secret local à usage unique; le cookie de session est HTTP-only et expire après 12 heures.
+- Les clés Garmin et OpenAI restent dans le coffre-fort du système; aucune clé n’est renvoyée par l’API de configuration. Le jumelage est un secret local à usage unique; le cookie de session est HTTP-only et expire après 12 heures.
+- Aucun indicateur Garmin n’est envoyé à OpenAI sans confirmation sur la synthèse concernée. Les modèles Ollama sont limités à `localhost`; la configuration n’accepte pas d’hôte distant.
 - Les préférences sont stockées dans `%LOCALAPPDATA%\GarminInsight\garmin-insight.sqlite3` sous Windows, ou dans `$XDG_DATA_HOME/garmin-insight/` sous Linux/macOS.
 - La page GitHub Pages est une vitrine et une démo statique; elle n’accède pas à votre backend local. Les navigateurs récents peuvent soumettre l’accès à `localhost` à une permission réseau locale. Le produit ne contourne pas cette protection; le mode local servi par FastAPI reste le parcours fiable.
 

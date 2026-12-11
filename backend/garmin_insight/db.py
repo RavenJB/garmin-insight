@@ -22,6 +22,17 @@ class Preferences(Base):
     language: Mapped[str] = mapped_column(String(8), default="fr", nullable=False)
 
 
+class AIConfiguration(Base):
+    __tablename__ = "ai_configuration"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    provider: Mapped[str] = mapped_column(String(16), default="none", nullable=False)
+    model: Mapped[str | None] = mapped_column(String(128))
+    ollama_url: Mapped[str] = mapped_column(
+        String(256), default="http://127.0.0.1:11434", nullable=False
+    )
+
+
 class Activity(Base):
     __tablename__ = "activities"
 

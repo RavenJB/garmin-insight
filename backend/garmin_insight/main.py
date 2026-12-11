@@ -6,7 +6,7 @@ import sys
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from alembic import command
 from alembic.config import Config
@@ -18,10 +18,20 @@ from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from .ai import (
+    AIError,
+    AIResult,
+    AISecretStore,
+    OllamaProvider,
+    OpenAIProvider,
+    validate_local_ollama_model,
+)
 from .analysis import assess_recovery, assess_sleep
+from .coach import analyze_period, compute_correlations
 from .config import AppSettings
 from .db import (
     Activity,
+    AIConfiguration,
     DailyMetrics,
     Preferences,
     SyncRun,
@@ -69,6 +79,18 @@ class PreferencesInput(BaseModel):
     language: str = Field(default="fr", pattern="^(fr|en)$")
 
 
+class AIConfigurationInput(BaseModel):
+    provider: Literal["none", "openai", "ollama"]
+    model: str | None = Field(default=None, max_length=128)
+    ollama_url: str = Field(default="http://127.0.0.1:11434", max_length=256)
+    openai_api_key: SecretStr | None = Field(default=None, min_length=16, max_length=4096)
+
+
+class AIAnalysisInput(BaseModel):
+    period: Literal["daily", "weekly"] = "daily"
+    confirm_external: bool = False
+
+
 def _session_dependency(request: Request) -> Session:
     factory = request.app.state.session_factory
     with factory() as session:
@@ -90,6 +112,7 @@ def create_app(
     *,
     migrate: bool = True,
     credential_store: GarminCredentialStore | None = None,
+    ai_secret_store: AISecretStore | None = None,
 ) -> FastAPI:
     settings = settings or AppSettings()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
@@ -97,6 +120,7 @@ def create_app(
     factory = make_session_factory(engine)
     pairing = PairingManager()
     credential_store = credential_store or GarminCredentialStore()
+    ai_secret_store = ai_secret_store or AISecretStore()
     garmin_service = GarminService(credential_store, settings.data_dir)
     sync_service = GarminSyncService(garmin_service, factory)
     sync_coordinator = SyncCoordinator(sync_service)
@@ -126,7 +150,7 @@ def create_app(
 
     app = FastAPI(
         title="Garmin Insight",
-        version="0.3.0",
+        version="0.4.0",
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
@@ -136,6 +160,7 @@ def create_app(
     app.state.session_factory = factory
     app.state.pairing = pairing
     app.state.garmin_credentials = credential_store
+    app.state.ai_secret_store = ai_secret_store
     app.state.garmin_service = garmin_service
     app.state.garmin_sync = sync_service
     app.state.garmin_sync_coordinator = sync_coordinator
@@ -180,7 +205,7 @@ def create_app(
 
     @app.get("/api/v1/health")
     def health():
-        return {"status": "ok", "version": "0.3.0", "local_only": True}
+        return {"status": "ok", "version": "0.4.0", "local_only": True}
 
     @app.get("/api/v1/environment")
     def environment(request: Request):
@@ -427,6 +452,190 @@ def create_app(
         result["source"] = "application_analysis"
         return result
 
+    @app.get("/api/v1/garmin/coach/daily")
+    def read_daily_coach(
+        request: Request,
+        session: Session = Depends(_session_dependency),
+    ):
+        _authenticated(request)
+        metrics = session.query(DailyMetrics).order_by(DailyMetrics.calendar_date.asc()).all()
+        activities = session.query(Activity).all()
+        return analyze_period(metrics, activities, period="daily")
+
+    @app.get("/api/v1/garmin/coach/weekly")
+    def read_weekly_coach(
+        request: Request,
+        session: Session = Depends(_session_dependency),
+    ):
+        _authenticated(request)
+        metrics = session.query(DailyMetrics).order_by(DailyMetrics.calendar_date.asc()).all()
+        activities = session.query(Activity).all()
+        return analyze_period(metrics, activities, period="weekly")
+
+    @app.get("/api/v1/garmin/analysis/correlations")
+    def read_correlations(
+        request: Request,
+        session: Session = Depends(_session_dependency),
+    ):
+        _authenticated(request)
+        metrics = session.query(DailyMetrics).order_by(DailyMetrics.calendar_date.asc()).all()
+        activities = session.query(Activity).all()
+        return compute_correlations(metrics, activities)
+
+    @app.get("/api/v1/ai/config")
+    def read_ai_config(request: Request, session: Session = Depends(_session_dependency)):
+        _authenticated(request)
+        config = session.get(AIConfiguration, 1)
+        try:
+            key_configured = ai_secret_store.get_openai_key() is not None
+        except AIError:
+            key_configured = False
+        return {
+            "provider": config.provider if config else "none",
+            "model": config.model if config else None,
+            "ollama_url": config.ollama_url if config else "http://127.0.0.1:11434",
+            "openai_key_configured": key_configured,
+        }
+
+    @app.put("/api/v1/ai/config")
+    def save_ai_config(
+        body: AIConfigurationInput,
+        request: Request,
+        session: Session = Depends(_session_dependency),
+        csrf: Annotated[str | None, Header(alias="X-GI-CSRF")] = None,
+    ):
+        _, expected = _authenticated(request)
+        if not csrf or not secrets.compare_digest(csrf, expected):
+            raise HTTPException(status_code=403, detail="Jeton CSRF invalide")
+        from .ai import validate_ollama_url
+
+        try:
+            ollama_url = validate_ollama_url(body.ollama_url)
+            if body.provider == "ollama" and body.model:
+                validate_local_ollama_model(body.model)
+            if body.openai_api_key is not None and body.openai_api_key.get_secret_value():
+                ai_secret_store.save_openai_key(body.openai_api_key.get_secret_value())
+        except AIError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        config = session.get(AIConfiguration, 1)
+        if config is None:
+            config = AIConfiguration(id=1)
+            session.add(config)
+        config.provider = body.provider
+        config.model = body.model.strip() if body.model else None
+        config.ollama_url = ollama_url
+        session.commit()
+        return {"ok": True}
+
+    @app.post("/api/v1/ai/models")
+    def list_ai_models(
+        request: Request,
+        session: Session = Depends(_session_dependency),
+        csrf: Annotated[str | None, Header(alias="X-GI-CSRF")] = None,
+    ):
+        _, expected = _authenticated(request)
+        if not csrf or not secrets.compare_digest(csrf, expected):
+            raise HTTPException(status_code=403, detail="Jeton CSRF invalide")
+        config = session.get(AIConfiguration, 1)
+        provider_name = config.provider if config else "none"
+        if provider_name == "none":
+            raise HTTPException(status_code=409, detail="Choisissez d’abord OpenAI ou Ollama.")
+        try:
+            if provider_name == "openai":
+                models = OpenAIProvider().list_models(api_key=ai_secret_store.get_openai_key())
+            else:
+                models = OllamaProvider().list_models(
+                    base_url=config.ollama_url if config else None
+                )
+        except AIError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from None
+        return {"provider": provider_name, "models": models}
+
+    @app.delete("/api/v1/ai/key")
+    def delete_openai_key(
+        request: Request, csrf: Annotated[str | None, Header(alias="X-GI-CSRF")] = None
+    ):
+        _, expected = _authenticated(request)
+        if not csrf or not secrets.compare_digest(csrf, expected):
+            raise HTTPException(status_code=403, detail="Jeton CSRF invalide")
+        try:
+            ai_secret_store.delete_openai_key()
+        except AIError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+        return {"openai_key_configured": False}
+
+    @app.post("/api/v1/ai/summary", response_model=AIResult)
+    def generate_ai_summary(
+        body: AIAnalysisInput,
+        request: Request,
+        session: Session = Depends(_session_dependency),
+        csrf: Annotated[str | None, Header(alias="X-GI-CSRF")] = None,
+    ):
+        _, expected = _authenticated(request)
+        if not csrf or not secrets.compare_digest(csrf, expected):
+            raise HTTPException(status_code=403, detail="Jeton CSRF invalide")
+        config = session.get(AIConfiguration, 1)
+        provider_name = config.provider if config else "none"
+        if provider_name == "none" or not config or not config.model:
+            raise HTTPException(
+                status_code=409, detail="Configurez un fournisseur et un modèle IA."
+            )
+        if provider_name == "openai" and not body.confirm_external:
+            raise HTTPException(
+                status_code=403,
+                detail="Confirmez l’envoi des indicateurs de cette période à OpenAI.",
+            )
+        metrics = session.query(DailyMetrics).order_by(DailyMetrics.calendar_date.asc()).all()
+        activities = session.query(Activity).all()
+        deterministic = analyze_period(metrics, activities, period=body.period)
+        if deterministic["state"] != "available":
+            raise HTTPException(
+                status_code=422, detail="Données insuffisantes pour une synthèse IA."
+            )
+        payload = {
+            "period": body.period,
+            "observation_period": deterministic["observation_period"],
+            "recovery_state": deterministic["recovery_state"],
+            "metrics": [
+                {
+                    "label": item["label"],
+                    "value": item["current_mean"],
+                    "unit": item["unit"],
+                    "personal_baseline": item["personal_baseline"],
+                    "observations": item["observations"],
+                }
+                for item in deterministic["metrics"]
+            ],
+            "activities": [
+                {
+                    "sport": item["sport"],
+                    "sessions": item["sessions"],
+                    "duration_hours": item["duration_hours"],
+                    "distance_m": item["distance_m"],
+                    "average_hr_bpm": item["average_hr_bpm"],
+                }
+                for item in deterministic["activities"]
+            ],
+            "correlations": [],
+            "rule_based_recommendations": deterministic["recommendations"],
+        }
+        try:
+            if provider_name == "openai":
+                result = OpenAIProvider().summarize(
+                    payload,
+                    model=config.model,
+                    api_key=ai_secret_store.get_openai_key(),
+                )
+            else:
+                result = OllamaProvider().summarize(
+                    payload,
+                    model=config.model,
+                    base_url=config.ollama_url,
+                )
+        except AIError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from None
+        return result
+
     @app.put("/api/v1/preferences")
     def save_preferences(
         body: PreferencesInput,
@@ -470,7 +679,10 @@ def create_app(
             )
         try:
             garmin_service.disconnect()
+            ai_secret_store.delete_openai_key()
         except CredentialStoreUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+        except AIError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from None
         request.app.state.pairing.revoke(session_id)
         with factory() as session:
@@ -478,9 +690,10 @@ def create_app(
             session.query(DailyMetrics).delete(synchronize_session=False)
             session.query(SyncRun).delete(synchronize_session=False)
             session.query(Preferences).delete()
+            session.query(AIConfiguration).delete()
             session.commit()
         response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="strict")
-        return {"ok": True, "deleted": "preferences_and_garmin_credentials"}
+        return {"ok": True, "deleted": "preferences_and_local_credentials"}
 
     frontend_index = Path(__file__).parents[2] / "frontend" / "dist" / "index.html"
 

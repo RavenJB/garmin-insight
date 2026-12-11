@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Bike, Heart, Moon, TrendingUp, Waves } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Activity, Bike, Heart, Moon, ShieldCheck, Sparkles, TrendingUp, Waves } from "lucide-react";
 import {
   Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import { getGarminSync, type GarminActivity, type GarminData, type GarminDay, type RecoveryAnalysis, type SleepAnalysis } from "./lib/api";
+import { generateAISummary, getAIConfiguration, getGarminSync, type AISummary, type CoachSummary, type CorrelationAnalysis, type GarminActivity, type GarminData, type GarminDay, type RecoveryAnalysis, type SleepAnalysis } from "./lib/api";
 import { Button } from "./components/ui/button";
 import { findSimilarActivities } from "./lib/stats";
 import { compareRecoveryAfterStrength, weeklyCycling, weeklyStrength } from "./lib/sports";
@@ -37,11 +38,13 @@ const pace = (activity: GarminActivity, unit: UnitSystem) => {
   return paceFromSpeed(activity.average_speed_mps, unit);
 };
 
-export function GarminPage({ path, data, recovery, sleepAnalysis, unitSystem, recoveryError, sleepError, retryRecovery, retrySleep }: { path: string; data: GarminData; recovery: RecoveryAnalysis | undefined; sleepAnalysis: SleepAnalysis | undefined; unitSystem: UnitSystem; recoveryError: boolean; sleepError: boolean; retryRecovery: () => void; retrySleep: () => void }) {
+export function GarminPage({ path, data, recovery, sleepAnalysis, unitSystem, csrf, recoveryError, sleepError, retryRecovery, retrySleep, coach, coachPeriod, setCoachPeriod, coachError, retryCoach, correlations, correlationsError, retryCorrelations }: { path: string; data: GarminData; recovery: RecoveryAnalysis | undefined; sleepAnalysis: SleepAnalysis | undefined; unitSystem: UnitSystem; csrf: string | null; recoveryError: boolean; sleepError: boolean; retryRecovery: () => void; retrySleep: () => void; coach?: CoachSummary; coachPeriod: "daily" | "weekly"; setCoachPeriod: (period: "daily" | "weekly") => void; coachError: boolean; retryCoach: () => void; correlations?: CorrelationAnalysis; correlationsError: boolean; retryCorrelations: () => void }) {
   if (path === "/sommeil") return <SleepPage days={data.daily_metrics} analysis={sleepAnalysis} analysisError={sleepError} onRetry={retrySleep} />;
   if (path === "/recuperation") return <RecoveryPage recovery={recovery} analysisError={recoveryError} onRetry={retryRecovery} />;
   if (path === "/activites") return <ActivitiesPage activities={data.activities} unitSystem={unitSystem} />;
   if (path === "/performance") return <PerformancePage data={data} unitSystem={unitSystem} />;
+  if (path === "/coach") return <CoachPage csrf={csrf} summary={coach} period={coachPeriod} setPeriod={setCoachPeriod} unitSystem={unitSystem} error={coachError} retry={retryCoach} />;
+  if (path === "/correlations") return <CorrelationsPage analysis={correlations} error={correlationsError} retry={retryCorrelations} />;
   return <OverviewPage data={data} recovery={recovery} unitSystem={unitSystem} analysisError={recoveryError} onRetry={retryRecovery} />;
 }
 
@@ -187,6 +190,56 @@ function ActivitiesPage({ activities, unitSystem }: { activities: GarminActivity
 function ActivityTable({ activities, compact = false, unitSystem }: { activities: GarminActivity[]; compact?: boolean; unitSystem: UnitSystem }) {
   if (!activities.length) return <div className="empty-inline">Aucune activité enregistrée.</div>;
   return <div className="table-wrap"><table className="activity-table"><thead><tr><th>Activité</th><th>Date</th><th>Distance</th><th>Durée</th><th>Allure / vitesse</th><th>FC moy.</th>{!compact && <><th>Dénivelé</th><th>Cadence</th><th>Puissance</th><th>Effets Garmin · aérobie / anaérobie</th><th>Calories</th><th>VO₂ max</th></>}</tr></thead><tbody>{activities.map((item) => <tr key={item.id}><td><span className="sport-icon">{isCycling(item) ? <Bike size={14} /> : <Activity size={14} />}</span><span>{item.name || item.sport_type || "Activité Garmin"}<small>{item.sport_sub_type || item.sport_type || "Sport non précisé"}</small></span></td><td>{dateLabel(item.started_at_local || item.started_at_utc)}</td><td>{item.distance_m == null ? "—" : `${formatDistance(item.distance_m, unitSystem)} ${distanceUnit(unitSystem)}`}</td><td>{item.duration_s == null ? "—" : `${Math.floor(item.duration_s / 60)} min`}</td><td>{isRunning(item) ? pace(item, unitSystem) : item.average_speed_mps == null ? "—" : `${(item.average_speed_mps * (unitSystem === "metric" ? 3.6 : 2.23694)).toFixed(1)} ${unitSystem === "metric" ? "km/h" : "mi/h"}`}</td><td>{item.average_hr_bpm == null ? "—" : `${number(item.average_hr_bpm)} bpm`}</td>{!compact && <><td>{item.elevation_gain_m == null ? "—" : `${number(unitSystem === "metric" ? item.elevation_gain_m : item.elevation_gain_m * 3.28084)} ${unitSystem === "metric" ? "m" : "ft"}`}</td><td>{item.average_cadence == null ? "—" : number(item.average_cadence)}</td><td>{item.average_power_w == null ? "—" : `${number(item.average_power_w)} W`}</td><td>{item.aerobic_training_effect == null && item.anaerobic_training_effect == null ? "—" : `${number(item.aerobic_training_effect, 1)} / ${number(item.anaerobic_training_effect, 1)}`}</td><td>{item.calories_kcal == null ? "—" : `${number(item.calories_kcal)} kcal`}</td><td>{item.vo2_max == null ? "—" : number(item.vo2_max, 1)}</td></>}</tr>)}</tbody></table></div>;
+}
+
+function CoachPage({ csrf, summary, period, setPeriod, unitSystem, error, retry }: { csrf: string | null; summary: CoachSummary | undefined; period: "daily" | "weekly"; setPeriod: (period: "daily" | "weekly") => void; unitSystem: UnitSystem; error: boolean; retry: () => void }) {
+  return <div className="enter">
+    <PageTitle title="Coach déterministe" description="Conseils reproductibles à partir de vos mesures Garmin locales; aucun fournisseur IA n’est appelé." />
+    <div className="range overview-range" aria-label="Période de l’analyse"><button aria-pressed={period === "daily"} onClick={() => setPeriod("daily")}>Jour</button><button aria-pressed={period === "weekly"} onClick={() => setPeriod("weekly")}>7 jours</button></div>
+    {error && <div className="advice mt-3" role="alert"><Activity size={16} /><p>L’analyse locale est indisponible.</p><Button size="sm" variant="outline" onClick={retry}>Réessayer</Button></div>}
+    <section className="surface metric-strip mt-3"><Metric title="Période" value={summary?.observation_period ? `${dateLabel(summary.observation_period.from)} → ${dateLabel(summary.observation_period.through)}` : "—"} detail={summary?.period === "weekly" ? "7 derniers jours avec données" : "Dernier jour enregistré"} Icon={Moon} /><Metric title="État de récupération" value={summary?.recovery_state === "high_fatigue" ? "Signaux de fatigue" : summary?.recovery_state === "moderate_fatigue" ? "Écarts modérés" : summary?.recovery_state === "good_recovery" ? "Proche des repères" : "Données insuffisantes"} detail="Calcul séparé du score Garmin" Icon={Heart} /><Metric title="Sports actifs" value={String(summary?.activities.length ?? 0)} detail="Catégories avec séance" Icon={Activity} /><Metric title="Détail powerlifting" value={summary?.powerlifting_detail_available ? "Disponible" : "Non importé"} detail="Exercices et charges" Icon={TrendingUp} /></section>
+    {summary?.activities.length ? <section className="surface indicator-list mt-3"><div className="panel-heading"><div><h2>Entraînement observé</h2><p>Séances et durées mesurées pendant cette période.</p></div></div>{summary.activities.map((item) => <div key={item.sport}><span><b>{item.sport === "renforcement" ? "Musculation / powerlifting" : item.sport}</b><small>{item.sessions} séance(s) · durée mesurée sur {item.measured_durations}</small></span><strong className="numeric">{number(item.duration_hours, 1)} h</strong><i>{item.distance_m == null ? "Distance —" : `${formatDistance(item.distance_m, unitSystem)} ${distanceUnit(unitSystem)}`}</i></div>)}</section> : <Empty>Aucune séance n’est enregistrée dans cette période.</Empty>}
+    {summary?.metrics.length ? <section className="surface indicator-list mt-3"><div className="panel-heading"><div><h2>Mesures personnelles</h2><p>Valeurs de la période comparées à la référence disponible.</p></div></div>{summary.metrics.map((item) => <div key={item.key}><span><b>{item.label}</b><small>{item.observations} mesure(s) récente(s) · {item.baseline_observations} en référence</small></span><strong className="numeric">{number(item.current_mean, 1)} {item.unit}</strong><i>{item.personal_baseline == null ? "Référence insuffisante" : `réf. ${number(item.personal_baseline, 1)} ${item.unit}`}</i></div>)}</section> : <Empty>Les métriques de récupération ne sont pas disponibles sur cette période.</Empty>}
+    {summary?.recommendations.map((item) => <section className="surface activity-panel mt-3" key={item.code}><div className="panel-heading"><div><h2>{item.title}</h2><p>{item.explanation}</p></div></div>{item.evidence.length > 0 && <GarminNote>{`Éléments pris en compte : ${item.evidence.join(" · ")}`}</GarminNote>}</section>)}
+    {summary?.limitations.map((item) => <GarminNote key={item}>{item}</GarminNote>)}
+    <AIAnalysisPanel csrf={csrf} period={period} />
+  </div>;
+}
+
+function AIAnalysisPanel({ csrf, period }: { csrf: string | null; period: "daily" | "weekly" }) {
+  const config = useQuery({ queryKey: ["ai-config"], queryFn: getAIConfiguration, retry: false });
+  const [consent, setConsent] = useState(false);
+  const [result, setResult] = useState<AISummary | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { setConsent(false); setResult(null); }, [period]);
+  const provider = config.data?.provider ?? "none";
+  const run = async () => {
+    if (!csrf || busy) return;
+    setBusy(true); setError(""); setResult(null);
+    try { setResult(await generateAISummary({ period, confirm_external: provider !== "openai" || consent }, csrf)); }
+    catch (exception) { setError(exception instanceof Error ? exception.message : "L’analyse IA a échoué."); }
+    finally { setBusy(false); setConsent(false); }
+  };
+  return <section className="surface activity-panel mt-4">
+    <div className="panel-heading"><div><h2><Sparkles size={15} /> Coach IA</h2><p>Facultatif · la synthèse déterministe reste disponible sans fournisseur génératif.</p></div><span className="eyebrow">{provider === "none" ? "DÉSACTIVÉ" : provider.toUpperCase()}</span></div>
+    {provider === "none" || !config.data?.model ? <div className="empty-inline">Choisissez un fournisseur et un modèle dans les <Link to="/reglages">réglages</Link>.</div> : <>
+      {provider === "openai" ? <label className="ai-consent"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /><span><b>Autoriser cet envoi à OpenAI</b><small>La période {period === "daily" ? "du jour" : "de 7 jours"}, les mesures résumées (sommeil, récupération) et les résumés de séances seront transmis pour cette demande. Aucun identifiant d’activité ni historique brut n’est envoyé. Cette confirmation n’est pas mémorisée.</small></span></label> : <p className="ai-local-note"><ShieldCheck size={14} /> Ollama est configuré sur la machine locale. Les données restent sur cet appareil.</p>}
+      <Button className="mt-3" onClick={run} disabled={!csrf || busy || (provider === "openai" && !consent)}>{busy ? "Analyse en cours…" : "Générer la synthèse"}</Button>
+    </>}
+    {error && <div className="advice mt-3" role="alert"><Activity size={15} /><p>{error}</p></div>}
+    {result && <div className="ai-result mt-3"><h3>{result.period_summary}</h3>{result.key_observations.length > 0 && <div><b>Observations calculées depuis les mesures</b><ul>{result.key_observations.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}{result.possible_relationships.length > 0 && <div><b>Relations possibles</b><ul>{result.possible_relationships.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}<div><b>Entraînement · règle locale</b><p>{result.training_suggestion}</p></div><div><b>Nutrition et hydratation · conseils généraux</b><p>{result.general_nutrition_hydration}</p></div><GarminNote>Le résumé et les conseils généraux sont générés; les observations et la suggestion d’entraînement sont calculées localement. Vérifiez le résumé avec les indicateurs. Ce contenu n’est pas un avis médical et une corrélation ne prouve pas une cause.</GarminNote></div>}
+  </section>;
+}
+
+function CorrelationsPage({ analysis, error, retry }: { analysis: CorrelationAnalysis | undefined; error: boolean; retry: () => void }) {
+  return <div className="enter">
+    <PageTitle title="Corrélations" description="Associations Pearson et Spearman calculées sur les paires de mesures réellement disponibles." />
+    {error && <div className="advice mt-3" role="alert"><Activity size={16} /><p>Le calcul des corrélations est indisponible.</p><Button size="sm" variant="outline" onClick={retry}>Réessayer</Button></div>}
+    <section className="surface indicator-list mt-4"><div className="panel-heading"><div><h2>Associations exploratoires</h2><p>Minimum {analysis?.minimum_observations ?? 8} paires exactes · aucune valeur manquante interpolée.</p></div></div>{analysis?.results.map((item) => <div key={item.code}><div className="correlation-result"><span><b>{item.label}</b><small>{item.observations} observations · {item.period.from} → {item.period.through}</small></span><div className="correlation-scale"><span>−1</span><i><b style={{ left: `${item.pearson == null ? 50 : ((item.pearson + 1) / 2) * 100}%` }} /></i><span>+1</span></div></div><strong className="numeric">{item.pearson == null ? "—" : item.pearson.toFixed(2)}<small> r</small><br />{item.spearman == null ? "—" : item.spearman.toFixed(2)}<small> ρ</small></strong><i>{item.state === "available" ? item.confidence : "Échantillon insuffisant"}</i></div>)}</section>
+    {analysis?.limitations.map((item) => <GarminNote key={item}>{item}</GarminNote>)}
+    <GarminNote>Une association statistique ne montre pas de causalité. Le sommeil et les signaux de récupération sont influencés par des facteurs non mesurés; les résultats restent exploratoires.</GarminNote>
+  </div>;
 }
 
 function PerformancePage({ data, unitSystem }: { data: GarminData; unitSystem: UnitSystem }) {

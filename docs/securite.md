@@ -7,7 +7,10 @@
 - Les mutations requièrent un cookie de session `HttpOnly`, `SameSite=Strict` et un en-tête `X-GI-CSRF` imprévisible associé à cette session.
 - Le jumelage utilise un code à usage unique affiché dans le terminal, valable cinq minutes. Il n’est pas envoyé par le serveur à une page arbitraire.
 - CORS n’est qu’une couche. La validation d’hôte, d’origine, le code de jumelage, les sessions et le jeton CSRF sont appliqués séparément.
-- Aucune réponse API ne contient de clé Garmin, de clé IA ou de jeton fournisseur en v0.1.
+- Aucune réponse API ne contient de clé Garmin, de clé IA ou de jeton fournisseur.
+- Les mutations de configuration et d’analyse IA exigent la session locale et le jeton CSRF. Les clés sont envoyées uniquement au backend local pendant leur enregistrement, puis stockées dans le coffre-fort système; l’API ne les renvoie jamais.
+- OpenAI ne reçoit des indicateurs que lors d’une demande de synthèse accompagnée d’une confirmation explicite. La charge ne contient que les résumés de la période choisie, pas l’historique brut ni les identifiants d’activité. La confirmation est redemandée à chaque requête.
+- L’URL Ollama est limitée à localhost et les redirections sont désactivées afin d’éviter qu’une adresse configurée n’envoie les données à un hôte externe.
 
 ## GitHub Pages, PNA/LNA et contexte sécurisé
 
@@ -17,4 +20,4 @@ Référence : [contrôles d’accès au réseau local dans Chrome](https://devel
 
 ## Stockage
 
-Les préférences v0.1 sont dans un répertoire de données utilisateur hors dépôt. Les bases SQLite et fichiers `.env` sont ignorés par Git. Une prochaine étape doit stocker les clés dans un magasin de secrets du système d’exploitation, ou avec protection explicite, avant d’ajouter des credentials.
+Les préférences et la configuration du fournisseur sont dans un répertoire de données utilisateur hors dépôt. Les bases SQLite et fichiers `.env` sont ignorés par Git. Les clés Garmin et OpenAI sont stockées dans le coffre-fort du système; la suppression de toutes les données locales supprime aussi ces clés.

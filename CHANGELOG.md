@@ -1,5 +1,25 @@
 # Journal des modifications
 
+## [0.4.0] — 2026-12-11
+
+### Ajouté
+
+- Coach déterministe local : synthèses du jour et de la semaine, priorité au renforcement et limites explicites sur les données powerlifting non fournies par Garmin.
+- Corrélations Pearson et Spearman avec paires réelles, période et nombre d’observations; coefficients masqués sous huit paires.
+- Abstraction `AIProvider` avec OpenAI Responses et Ollama Chat en sortie JSON structurée, et validation stricte des réponses.
+- Configuration du fournisseur et du modèle dans Réglages; clé OpenAI conservée dans le coffre-fort système et jamais renvoyée à l’interface.
+- Consentement explicite par synthèse avant tout transfert des indicateurs de période à OpenAI; Ollama est restreint à localhost. Suppression locale efface aussi la clé IA.
+- Les observations chiffrées et suggestions d’entraînement affichées avec le coach IA sont recalculées depuis les données et règles locales, pas inventées par le modèle.
+- Un résumé IA trop court, non ancré dans les mesures ou contenant des affirmations non étayées est remplacé par une synthèse locale factuelle.
+- Ollama réessaie une fois avec une consigne concise si la première réponse ne respecte pas le schéma.
+- L’IA reste facultative; le moteur déterministe continue sans fournisseur.
+
+### Limites connues de cette tranche
+
+- Les appels réels aux fournisseurs dépendent d’une clé OpenAI valide ou d’une installation Ollama et d’un modèle local. Les tests utilisent des réponses simulées et n’envoient aucune donnée personnelle.
+- Le résumé et les conseils généraux de nutrition/hydratation restent génératifs et doivent être vérifiés. Ils ne constituent pas un avis médical et ne doivent pas inférer de gains, de progression ou de fatigue du système nerveux central.
+- La validation en direct dépend du fournisseur configuré par l’utilisateur; les tests automatisés n’envoient aucune donnée Garmin.
+
 ## [0.3.0] — 2026-12-10
 
 ### Ajouté

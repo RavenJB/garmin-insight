@@ -145,6 +145,53 @@ export type SleepAnalysis = {
   recommendations: string[];
 };
 
+export type CoachSummary = {
+  source: "deterministic_engine";
+  period: "daily" | "weekly";
+  state: "available" | "insufficient_data";
+  observation_period: { from: string; through: string; baseline_from: string; baseline_through: string } | null;
+  recovery_state: "good_recovery" | "moderate_fatigue" | "high_fatigue" | "insufficient_data";
+  metrics: Array<{
+    key: string; label: string; unit: string; current_mean: number;
+    personal_baseline: number | null; observations: number; baseline_observations: number;
+  }>;
+  activities: Array<{
+    sport: string; sessions: number; duration_hours: number | null; distance_m: number | null;
+    average_hr_bpm: number | null; measured_durations: number; measured_distances: number;
+  }>;
+  recommendations: Array<{ code: string; title: string; explanation: string; evidence: string[] }>;
+  limitations: string[];
+  powerlifting_detail_available: boolean;
+};
+
+export type CorrelationAnalysis = {
+  source: "deterministic_engine";
+  minimum_observations: number;
+  results: Array<{
+    code: string; label: string; pearson: number | null; spearman: number | null;
+    observations: number; period: { from: string; through: string };
+    confidence: "exploratoire" | "insuffisante";
+    state: "available" | "insufficient_data";
+    limitation: string;
+  }>;
+  limitations: string[];
+};
+
+export type AIConfiguration = {
+  provider: "none" | "openai" | "ollama";
+  model: string | null;
+  ollama_url: string;
+  openai_key_configured: boolean;
+};
+
+export type AISummary = {
+  period_summary: string;
+  key_observations: string[];
+  possible_relationships: string[];
+  training_suggestion: string;
+  general_nutrition_hydration: string;
+};
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { credentials: "include", ...init });
   if (!response.ok) {
@@ -170,6 +217,27 @@ export const getGarminSync = () => request<{ latest: SyncRun | null; last_succes
 export const getGarminData = () => request<GarminData>("/api/v1/garmin/data?limit=500");
 export const getRecoveryAnalysis = () => request<RecoveryAnalysis>("/api/v1/garmin/analysis/recovery");
 export const getSleepAnalysis = () => request<SleepAnalysis>("/api/v1/garmin/analysis/sleep");
+export const getCoachSummary = (period: "daily" | "weekly") => request<CoachSummary>(`/api/v1/garmin/coach/${period}`);
+export const getCorrelations = () => request<CorrelationAnalysis>("/api/v1/garmin/analysis/correlations");
+export const getAIConfiguration = () => request<AIConfiguration>("/api/v1/ai/config");
+export const getAIModels = (csrf: string) => request<{ provider: "openai" | "ollama"; models: string[] }>("/api/v1/ai/models", {
+  method: "POST",
+  headers: { "X-GI-CSRF": csrf },
+});
+export const deleteOpenAIKey = (csrf: string) => request<{ openai_key_configured: false }>("/api/v1/ai/key", {
+  method: "DELETE",
+  headers: { "X-GI-CSRF": csrf },
+});
+export const saveAIConfiguration = (value: { provider: "none" | "openai" | "ollama"; model: string | null; ollama_url: string; openai_api_key?: string }, csrf: string) => request<{ ok: boolean }>("/api/v1/ai/config", {
+  method: "PUT",
+  headers: { "Content-Type": "application/json", "X-GI-CSRF": csrf },
+  body: JSON.stringify(value),
+});
+export const generateAISummary = (value: { period: "daily" | "weekly"; confirm_external: boolean }, csrf: string) => request<AISummary>("/api/v1/ai/summary", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "X-GI-CSRF": csrf },
+  body: JSON.stringify(value),
+});
 
 export function startGarminSync(csrf: string) {
   return request<{ started: boolean }>("/api/v1/garmin/sync", {

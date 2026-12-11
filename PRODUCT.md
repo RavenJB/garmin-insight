@@ -12,7 +12,7 @@ Décidé par l’utilisateur : React, TypeScript, Vite, Tailwind CSS, shadcn/ui,
 
 ## Users
 
-Des personnes qui pratiquent la course, le renforcement ou le vélo et souhaitent comprendre leur progression à partir de leurs propres données Garmin. Elles exécutent l’application sur leur ordinateur et configurent leur propre compte.
+Des personnes qui souhaitent comprendre leur progression à partir de leurs propres données Garmin. Le produit doit mettre en avant le sport principal choisi par l’utilisateur; pour ce dépôt, l’usage prioritaire est la musculation et le powerlifting, avec le vélo en complément et la course facultative. Chaque utilisateur exécute l’application sur son ordinateur et configure son propre compte.
 
 ## Product Purpose
 
