@@ -19,8 +19,9 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
+      - run: python -m pip install --upgrade pip
       - run: python -m pip install -e '.[dev]' pip-audit
-      - run: pip-audit --local
+      - run: pip-audit --local --skip-editable
 
   frontend:
     runs-on: ubuntu-latest

@@ -2,7 +2,7 @@
 
 **Your personal performance lab.** — votre laboratoire personnel de performance.
 
-Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle transforme vos données Garmin locales en tendances et explications vérifiables. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La release **v0.2.0** ajoute la connexion locale à la Personal API, la synchronisation des activités et métriques, et leur stockage normalisé dans SQLite. La release **v0.3.0** ajoute l’analyse locale du tableau de bord, du sommeil, de la récupération, du vélo et du renforcement musculaire. La **v0.4.0** ajoute le coach déterministe, les corrélations et les fournisseurs IA facultatifs. La **v0.5.0** ajoute les rapports, objectifs persistants, calendrier, exports et projections indicatives de course. La **v0.6.0** fiabilise l’installation multiplateforme et la démo publique. La **v0.7.0** ajoute des tests de sécurité ciblés, un démarrage local vérifié et des audits de dépendances en CI.
+Garmin Insight est une application française d’analyse sportive, pensée pour tourner sur votre ordinateur. Elle transforme vos données Garmin locales en tendances et explications vérifiables. La release **v0.1.0** fournit le wizard local, les préférences et la démo synthétique. La release **v0.2.0** ajoute la connexion locale à la Personal API, la synchronisation des activités et métriques, et leur stockage normalisé dans SQLite. La release **v0.3.0** ajoute l’analyse locale du tableau de bord, du sommeil, de la récupération, du vélo et du renforcement musculaire. La **v0.4.0** ajoute le coach déterministe, les corrélations et les fournisseurs IA facultatifs. La **v0.5.0** ajoute les rapports, objectifs persistants, calendrier, exports et projections indicatives de course. La **v0.6.0** fiabilise l’installation multiplateforme et la démo publique. La **v0.7.0** ajoute des tests de sécurité ciblés, un démarrage local vérifié et des audits de dépendances en CI. La **v0.8.0** renforce la CI multiplateforme et corrige son audit Python.
 
 ## Fonctionnalités de v0.1
 
@@ -64,6 +64,12 @@ Le tableau de bord local permet de choisir une période (7, 30, 90, 183, 365 jou
 - Le smoke test démarre FastAPI avec une base éphémère, applique les migrations, lance Vite et vérifie health, configuration, démo et refus de requêtes non autorisées. Les journaux du backend sont supprimés pour ne pas exposer le code de jumelage.
 - GitHub Actions exécute ce smoke test et audite les dépendances Python et frontend sur les changements et chaque semaine.
 - Le périmètre et les limites de la revue sécurité sont consignés dans `docs/audit-securite-v0.7.md`.
+
+## v0.8 — Compatibilité multiplateforme et dépendances
+
+- Le smoke test démarre FastAPI et Vite sur Windows, macOS et Linux dans la CI, avec une base SQLite temporaire supprimée à la fin.
+- La dépendance de test pytest passe à 9.0.3 minimum; l’audit GitHub Python ignore explicitement le paquet local editable et analyse les autres paquets installés.
+- Les versions affichées et déclarées du projet passent à 0.8.0.
 
 ## Démarrage rapide (Windows)
 

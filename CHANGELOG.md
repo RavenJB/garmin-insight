@@ -1,5 +1,23 @@
 # Journal des modifications
 
+## [0.8.0] — 2026-12-11
+
+### Ajouté
+
+- Smoke test de démarrage réel exécuté sur Windows, macOS et Linux par la CI, avec données jetables.
+- Vérification de l’installation et du démarrage sur les trois systèmes en plus des tests unitaires existants.
+
+### Sécurité et maintenance
+
+- Dépendance de développement pytest relevée à 9.0.3 minimum après détection de PYSEC-2026-1845 dans pytest 8.4.2.
+- `pip-audit` ignore explicitement le paquet du dépôt en installation editable, met à jour pip avant le scan et audite l’environnement Python installé.
+- Les versions du frontend et du backend passent à 0.8.0.
+
+### Limites connues
+
+- La CI multiplaforme valide les services locaux et l’environnement de démonstration; elle ne connecte pas de compte Garmin réel.
+- Les statuts des workflows GitHub 0.8 ne seront connus qu’après publication du commit.
+
 ## [0.7.0] — 2026-12-11
 
 ### Ajouté
